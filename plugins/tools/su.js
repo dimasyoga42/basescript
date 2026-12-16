@@ -10,7 +10,7 @@ import { sendText } from "../../src/config/message.js";
 import {
   attachAudio,
   installStickerAudioPatch,
-} from "../../src/lib/sticker-audio.js";
+} from "../../src/lib/audio.js";
 
 const execPromise = util.promisify(exec);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
