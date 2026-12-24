@@ -10,7 +10,7 @@ const handler = async (m, { conn }) => {
   try {
     const randomPage = Math.floor(Math.random() * 60) + 1;
     const res = await axios.get(
-      `https://neurapi.mochinime.cyou/api/etc/pixiv/search?query=メイド服&page=${randomPage}`,
+      `https://neurapi.neurawiki.my.id/api/etc/pixiv/search?query=メイド服&page=${randomPage}`,
     );
     const data = res.data;
     console.log(data);
@@ -34,7 +34,7 @@ const handler = async (m, { conn }) => {
       .replace("/c/250x250_80_a2/img-master/", "/img-master/")
       .replace("/c/250x250_80_a2/custom-thumb/", "/img-master/");
 
-    const image = `https://neurapi.mochinime.cyou/api/etc/pixiv/image?url=${cleanedThumbnail}`;
+    const image = `https://neurapi.neurawiki.my.id/api/etc/pixiv/image?url=${cleanedThumbnail}`;
 
     sendImage(conn, m.chat, image, "ini adalah maid kesukaan mu", m);
   } catch (err) {

@@ -21,7 +21,7 @@ Gunakan:
       );
     }
 
-    const url = `https://neurapi.mochinime.cyou/api/toram/filarm?text=${encodeURIComponent(stats)}`;
+    const url = `https://neurapi.neurawiki.my.id/api/toram/filarm?text=${encodeURIComponent(stats)}`;
 
     const { data } = await axios.get(url, {
       timeout: 30000,

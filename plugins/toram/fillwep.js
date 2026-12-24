@@ -10,7 +10,7 @@
 //         m.chat,
 //         `gunakan .stats untuk melihat stat yang tersedia`,
 //       );
-//     const url = `https://neurapi.mochinime.cyou/api/toram/filwep?text=${encodeURIComponent(stats)}`;
+//     const url = `https://neurapi.neurawiki.my.id/api/toram/filwep?text=${encodeURIComponent(stats)}`;
 //     const { data } = await axios.get(url, { timeout: 15000 });
 //     if (!data?.ok || !data?.hasValidResult)
 //       return sendFancyText(conn, m.chat, {

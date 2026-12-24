@@ -5,7 +5,7 @@ import fs from "fs";
 import { getUserData } from "../../src/config/func.js";
 
 const API_URL =
-  "https://neurapi.mochinime.cyou/api/etc/code/578244723349782538?limit=1";
+  "https://neurapi.neurawiki.my.id/api/etc/code/578244723349782538?limit=1";
 const TIMEZONE = "Asia/Jakarta";
 
 // Cek apakah timestamp postingan = hari ini (WIB)

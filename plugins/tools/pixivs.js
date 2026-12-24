@@ -14,7 +14,7 @@ const handler = async (m, { conn }) => {
     }
 
     const { data } = await axios.get(
-      `https://neurapi.mochinime.cyou/api/etc/pixiv/search?query=${encodeURIComponent(query)}`,
+      `https://neurapi.neurawiki.my.id/api/etc/pixiv/search?query=${encodeURIComponent(query)}`,
     );
 
     if (!data?.success || !Array.isArray(data.data) || data.data.length === 0) {
@@ -29,7 +29,7 @@ const handler = async (m, { conn }) => {
       m.chat,
       {
         image: {
-          url: `https://neurapi.mochinime.cyou/api/etc/pixiv/image?url=${encodeURIComponent(imageUrl)}`,
+          url: `https://neurapi.neurawiki.my.id/api/etc/pixiv/image?url=${encodeURIComponent(imageUrl)}`,
         },
         caption: `*${result.title || "Tanpa Judul"}*\n\nArtist: ${result.user || "-"}\nSource: ${sourceUrl}`,
       },

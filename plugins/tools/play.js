@@ -2,7 +2,7 @@ import axios from "axios";
 import { config } from "../../config.js";
 import { sendText } from "../../src/config/message.js";
 
-const API_URL = "https://neurapi.mochinime.cyou/api/etc/play";
+const API_URL = "https://neurapi.neurawiki.my.id/api/etc/play";
 const MAX_RETRY = 5;
 const RETRY_DELAY = 3000;
 

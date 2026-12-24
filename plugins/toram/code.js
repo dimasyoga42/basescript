@@ -4,7 +4,7 @@ import { sendImage, sendText } from "../../src/config/message.js";
 const handler = async (m, { conn }) => {
   try {
     const { data } = await axios.get(
-      "https://neurapi.mochinime.cyou/api/etc/code/578244723349782538?limit=1",
+      "https://neurapi.neurawiki.my.id/api/etc/code/578244723349782538?limit=1",
     );
 
     const message = data.data[0];
