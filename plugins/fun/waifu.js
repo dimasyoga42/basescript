@@ -1,83 +1,72 @@
 import axios from "axios";
-import { sendText, reactMessage } from "../../src/config/message.js";
+import { reactMessage } from "../../src/config/message.js";
 
-export const PinSearch = async (conn, m, value, maxValue = 10) => {
+// Page size yang terlalu besar cenderung ditolak Pinterest
+const MAX_PAGE_SIZE = 300;
+
+const client = axios.create({
+  baseURL: "https://www.pinterest.com",
+  timeout: 20000,
+});
+
+const buildCookieString = (cookies) =>
+  Object.entries(cookies)
+    .map(([key, val]) => `${key}=${val}`)
+    .join("; ");
+
+export const PinSearch = async (conn, m, value, maxValue = MAX_PAGE_SIZE) => {
+  const reply = (text) => conn.sendMessage(m.chat, { text }, { quoted: m });
+
   try {
-    if (!value)
-      return conn.sendMessage(
-        m.chat,
-        { text: "Format yang anda gunakan salah, gunakan .pin <keyword>" },
-        { quoted: m },
-      );
+    if (!value) {
+      return await reply("Format yang anda gunakan salah, gunakan .pin <keyword>");
+    }
 
-    const COOKIES = {
-      _auth: "1",
-      csrftoken: process.env.CRS,
-      _pinterest_sess: process.env.COOKIE,
-    };
+    const { CRS: csrfToken, COOKIE: session } = process.env;
+    if (!csrfToken || !session) {
+      throw new Error("Env CRS atau COOKIE belum diisi");
+    }
 
-    const Client = axios.create({
-      baseURL: "https://www.pinterest.com",
-      timeout: 20000,
-    });
+    await reactMessage(conn, m.chat, m, "⌛");
 
-    const buildCookieString = (cookieObj) =>
-      Object.entries(cookieObj)
-        .map(([k, v]) => `${k}=${v}`)
-        .join("; ");
+    const sourceUrl = `/search/pins/?q=${encodeURIComponent(value)}`;
 
-    const buildHeaders = (query = value) => ({
-      "User-Agent":
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124 Safari/537.36",
-      Cookie: buildCookieString(COOKIES),
-      "X-Requested-With": "XMLHttpRequest",
-      "X-CSRFToken": COOKIES.csrftoken,
-      "Content-Type": "application/json",
-      Accept: "application/json",
-      Referer: `https://www.pinterest.com/search/pins/?q=${query}`,
-      Origin: "https://www.pinterest.com",
-      "x-pinterest-source-url": `/search/pins/?q=${query}`,
-      "x-app-version": "c7c4c3d",
-      "x-pinterest-pws-handler": "www/[username].js",
-    });
-
-    reactMessage(conn, m.chat, m, "⌛")
-
-    const { data } = await Client.get("/resource/BaseSearchResource/get/", {
+    const { data } = await client.get("/resource/BaseSearchResource/get/", {
       params: {
-        source_url: `/search/pins/?q=${value}`,
+        source_url: sourceUrl,
         data: JSON.stringify({
           options: {
             query: value,
             scope: "pins",
-            page_size: maxValue,
+            page_size: Math.min(maxValue, MAX_PAGE_SIZE),
           },
           context: {},
         }),
       },
-      headers: buildHeaders(value),
+      headers: {
+        "User-Agent":
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+        Cookie: buildCookieString({
+          _auth: "1",
+          csrftoken: csrfToken,
+          _pinterest_sess: session,
+        }),
+        Accept: "application/json",
+        Referer: `https://www.pinterest.com${sourceUrl}`,
+        "X-Requested-With": "XMLHttpRequest",
+        "X-CSRFToken": csrfToken,
+        "x-pinterest-source-url": sourceUrl,
+        "x-app-version": "c7c4c3d",
+        "x-pinterest-pws-handler": "www/search/[scope].js",
+      },
     });
 
     const results = data?.resource_response?.data?.results || [];
-
-    if (results.length === 0) {
-      return conn.sendMessage(
-        m.chat,
-        { text: `Tidak ada hasil untuk pencarian: ${value}` },
-        { quoted: m },
-      );
-    }
-
-    const pins = results
-      .filter((pin) => pin?.images?.orig?.url)
-      .slice(0, maxValue);
+    const pins = results.filter((pin) => pin?.images?.orig?.url);
 
     if (pins.length === 0) {
-      return conn.sendMessage(
-        m.chat,
-        { text: `Tidak ada gambar yang valid untuk pencarian: ${value}` },
-        { quoted: m },
-      );
+      await reactMessage(conn, m.chat, m, "❌");
+      return await reply(`Tidak ada gambar untuk pencarian: ${value}`);
     }
 
     // Pilih 1 foto secara acak
@@ -89,26 +78,25 @@ export const PinSearch = async (conn, m, value, maxValue = 10) => {
       { quoted: m },
     );
 
-    reactMessage(conn, m.chat, m, "♥️")
+    await reactMessage(conn, m.chat, m, "♥️");
   } catch (err) {
-    console.error(err.message);
-    conn.sendMessage(
-      m.chat,
-      {
-        text: "Terjadi kesalahan saat pencarian data, silahkan ulang beberapa saat lagi.",
-      },
-      { quoted: m },
-    );
+    const status = err.response?.status;
+    console.error("[PinSearch]", status ?? "", err.message);
+
+    try {
+      await reactMessage(conn, m.chat, m, "❌");
+      await reply(
+        status === 401 || status === 403
+          ? "Akses Pinterest ditolak. Cookie atau token mungkin sudah kedaluwarsa."
+          : `Terjadi kesalahan: ${err.message}`,
+      );
+    } catch (sendErr) {
+      console.error("[PinSearch] gagal mengirim pesan:", sendErr.message);
+    }
   }
 };
 
-const handler = async (m, { conn }) => {
-  try {
-    await PinSearch(conn, m, "waifu anime", 500);
-  } catch (err) {
-    sendText(conn, m.chat, err, m)
-  }
-};
+const handler = async (m, { conn }) => PinSearch(conn, m, "waifu anime");
 
 handler.command = ["waifu"];
 handler.category = "Menu Fun";
