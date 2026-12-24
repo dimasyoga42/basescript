@@ -7,7 +7,7 @@ export const config = {
     waifu: "https://api.waifu.im/images",
     maid: "https://api.waifu.im/images?ExcludedTags=maid",
     milf: "https://api.waifu.im/images?ExcludedTags=milf",
-    toram: "http://neurapi.mochinime.cyou/api/",
+    toram: "https://neurapi.neurawiki.my.id/api/",
     neura: "https://neuraapi.vercel.app/api/toram",
   },
   thumbnail: [
