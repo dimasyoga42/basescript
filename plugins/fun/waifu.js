@@ -2,7 +2,7 @@ import axios from "axios";
 import { reactMessage } from "../../src/config/message.js";
 
 // Page size yang terlalu besar cenderung ditolak Pinterest
-const MAX_PAGE_SIZE = 300;
+const MAX_PAGE_SIZE = 50;
 
 const client = axios.create({
   baseURL: "https://www.pinterest.com",
