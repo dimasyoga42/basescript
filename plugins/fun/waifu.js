@@ -4,6 +4,8 @@ import { reactMessage } from "../../src/config/message.js";
 const KEYWORD = ["waifu anime", "waifu donghua", "waifu anime imut"];
 const PAGE_SIZE = 25;
 const ALBUM_SIZE = 10;
+const MAX_TOTAL = 100; // batas sekali minta, termasuk untuk .waifu all
+const MAX_EMPTY_PAGES = 3; // pindah keyword setelah sekian halaman tanpa gambar baru
 
 // Proses yang sedang berjalan per chat, dipakai untuk .waifu stop
 const running = new Map();
@@ -19,62 +21,70 @@ const reply = (conn, m, text) =>
   conn.sendMessage(m.chat, { text }, { quoted: m });
 
 // Menghasilkan URL gambar per halaman sampai hasil Pinterest habis
-async function* pinImages() {
+async function* pinImages(keywords = KEYWORD) {
   const { CRS: csrfToken, COOKIE: session } = process.env;
   if (!csrfToken || !session) throw new Error("Env CRS atau COOKIE belum diisi");
 
-  for (const keyword of KEYWORD) {
+  const seen = new Set();
+
+  for (const keyword of keywords) {
     const sourceUrl = `/search/pins/?q=${encodeURIComponent(keyword)}`;
     const headers = {
       "User-Agent":
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
       Cookie: `_auth=1; csrftoken=${csrfToken}; _pinterest_sess=${session}`,
       Accept: "application/json",
-    Referer: `https://www.pinterest.com${sourceUrl}`,
-    "X-Requested-With": "XMLHttpRequest",
-    "X-CSRFToken": csrfToken,
-    "x-pinterest-source-url": sourceUrl,
-    "x-pinterest-pws-handler": "www/search/[scope].js",
-  };
+      Referer: `https://www.pinterest.com${sourceUrl}`,
+      "X-Requested-With": "XMLHttpRequest",
+      "X-CSRFToken": csrfToken,
+      "x-pinterest-source-url": sourceUrl,
+      "x-pinterest-pws-handler": "www/search/[scope].js",
+    };
 
-  const seen = new Set();
-  let bookmark;
+    let bookmark;
+    let emptyPages = 0;
 
-  do {
-    const options = { query: keyword, scope: "pins", page_size: PAGE_SIZE };
-    if (bookmark) options.bookmarks = [bookmark];
+    do {
+      const options = { query: keyword, scope: "pins", page_size: PAGE_SIZE };
+      if (bookmark) options.bookmarks = [bookmark];
 
-    const { data } = await client.get("/resource/BaseSearchResource/get/", {
-      params: {
-        source_url: sourceUrl,
-        data: JSON.stringify({ options, context: {} }),
-      },
-      headers,
-    });
+      const { data } = await client.get("/resource/BaseSearchResource/get/", {
+        params: {
+          source_url: sourceUrl,
+          data: JSON.stringify({ options, context: {} }),
+        },
+        headers,
+      });
 
-    const fresh = [];
-    for (const pin of data?.resource_response?.data?.results || []) {
-      const url = pin?.images?.orig?.url;
-      if (url && !seen.has(url)) {
-        seen.add(url);
-        fresh.push(url);
+      const fresh = [];
+      for (const pin of data?.resource_response?.data?.results || []) {
+        const url = pin?.images?.orig?.url;
+        if (url && !seen.has(url)) {
+          seen.add(url);
+          fresh.push(url);
+        }
       }
-    }
 
-    if (fresh.length === 0) return;
-    yield fresh;
+      if (fresh.length > 0) {
+        emptyPages = 0;
+        yield fresh;
+      } else if (++emptyPages >= MAX_EMPTY_PAGES) {
+        break;
+      }
 
-    bookmark = data?.resource_response?.bookmark;
-  } while (bookmark && bookmark !== "-end-");
+      bookmark = data?.resource_response?.bookmark;
+    } while (bookmark && bookmark !== "-end-");
+  }
 }
 
-// Ambil 1 gambar acak dari salah satu dari 4 halaman pertama
+// Ambil 1 gambar acak dari keyword acak, di salah satu dari 4 halaman pertama
 const sendRandom = async (conn, m) => {
+  const keyword = KEYWORD[Math.floor(Math.random() * KEYWORD.length)];
   const depth = 1 + Math.floor(Math.random() * 4);
   let pool = [];
   let page = 0;
 
-  for await (const urls of pinImages()) {
+  for await (const urls of pinImages([keyword])) {
     pool = urls;
     if (++page >= depth) break;
   }
@@ -125,7 +135,7 @@ const sendMany = async (conn, m, total, job) => {
   const flush = async () => {
     if (sent > 0) await delay(5000);
     if (job.stop) return;
-    const caption = sent === 0 ? `${keyword}\nPinterest` : "";
+    const caption = sent === 0 ? "*waifu kesukaan anda*\nPinterest" : "";
     const count = await sendBatch(conn, m, queue.splice(0, ALBUM_SIZE), caption);
     if (count === 0) throw new Error("Gambar gagal dikirim");
     sent += count;
@@ -154,10 +164,11 @@ const handler = async (m, { conn, text }) => {
       return await reply(conn, m, job ? "Pengiriman dihentikan." : "Tidak ada pengiriman yang berjalan.");
     }
 
-    const total = input === "" ? 1 : /^(all|semua)$/.test(input) ? Infinity : Number(input);
-    if (!(total >= 1)) {
+    const requested = input === "" ? 1 : /^(all|semua)$/.test(input) ? MAX_TOTAL : Number(input);
+    if (!(Number.isInteger(requested) && requested >= 1)) {
       return await reply(conn, m, "Gunakan: .waifu, .waifu <jumlah>, .waifu all, atau .waifu stop");
     }
+    const total = Math.min(requested, MAX_TOTAL);
 
     if (running.has(m.chat)) {
       return await reply(conn, m, "Masih ada pengiriman berjalan. Ketik .waifu stop untuk menghentikan.");
@@ -192,7 +203,6 @@ const handler = async (m, { conn, text }) => {
     }
   }
 };
-}
 
 handler.command = ["waifu"];
 handler.category = "Menu Fun";
