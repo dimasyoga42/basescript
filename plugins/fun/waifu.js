@@ -1,7 +1,7 @@
 import axios from "axios";
 import { reactMessage } from "../../src/config/message.js";
 
-const KEYWORD = "waifu anime";
+const KEYWORD = ["waifu anime", "waifu donghua", "waifu anime imut"];
 const PAGE_SIZE = 25;
 const ALBUM_SIZE = 10;
 
@@ -23,12 +23,13 @@ async function* pinImages() {
   const { CRS: csrfToken, COOKIE: session } = process.env;
   if (!csrfToken || !session) throw new Error("Env CRS atau COOKIE belum diisi");
 
-  const sourceUrl = `/search/pins/?q=${encodeURIComponent(KEYWORD)}`;
-  const headers = {
-    "User-Agent":
-      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
-    Cookie: `_auth=1; csrftoken=${csrfToken}; _pinterest_sess=${session}`,
-    Accept: "application/json",
+  for (const keyword of KEYWORD) {
+    const sourceUrl = `/search/pins/?q=${encodeURIComponent(keyword)}`;
+    const headers = {
+      "User-Agent":
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+      Cookie: `_auth=1; csrftoken=${csrfToken}; _pinterest_sess=${session}`,
+      Accept: "application/json",
     Referer: `https://www.pinterest.com${sourceUrl}`,
     "X-Requested-With": "XMLHttpRequest",
     "X-CSRFToken": csrfToken,
@@ -40,7 +41,7 @@ async function* pinImages() {
   let bookmark;
 
   do {
-    const options = { query: KEYWORD, scope: "pins", page_size: PAGE_SIZE };
+    const options = { query: keyword, scope: "pins", page_size: PAGE_SIZE };
     if (bookmark) options.bookmarks = [bookmark];
 
     const { data } = await client.get("/resource/BaseSearchResource/get/", {
@@ -124,7 +125,7 @@ const sendMany = async (conn, m, total, job) => {
   const flush = async () => {
     if (sent > 0) await delay(5000);
     if (job.stop) return;
-    const caption = sent === 0 ? `${KEYWORD}\nPinterest` : "";
+    const caption = sent === 0 ? `${keyword}\nPinterest` : "";
     const count = await sendBatch(conn, m, queue.splice(0, ALBUM_SIZE), caption);
     if (count === 0) throw new Error("Gambar gagal dikirim");
     sent += count;
@@ -191,6 +192,7 @@ const handler = async (m, { conn, text }) => {
     }
   }
 };
+}
 
 handler.command = ["waifu"];
 handler.category = "Menu Fun";

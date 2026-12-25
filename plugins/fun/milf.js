@@ -20,7 +20,7 @@ const handler = async (m, { conn }) => {
     sendText(conn, m.chat, "gagal nih harap di ulang", m);
   }
 };
-handler.command = ["catgirl"];
+handler.command = ["kucing"];
 handler.category = "Menu Fun";
 handler.submenu = "Fun";
 export default handler;
