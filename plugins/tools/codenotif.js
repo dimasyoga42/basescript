@@ -37,6 +37,6 @@ const handler = async (m, { conn }) => {
   }
 };
 
-handler.command = "corncode";
+handler.command = "kodelive";
 handler.category = "Menu Admin";
 export default handler;

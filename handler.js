@@ -63,29 +63,29 @@ export async function runCommand(conn, m, plugins) {
   const [command, ...args] = input.split(/\s+/);
   const text = args.join(" ");
 
-  // 🔥 command whitelist (tidak butuh VIP)
-  const noVipCmd = ["cekvip", "setvip", "menu", "lv", "lvl", "xtall", "regist"];
+  // // 🔥 command whitelist (tidak butuh VIP)
+  // const noVipCmd = ["cekvip", "setvip", "menu", "lv", "lvl", "xtall", "regist"];
 
-  // 🔥 bypass owner
-  const isOwner = config.OwnerName?.includes(m.sender);
+  // // 🔥 bypass owner
+  // const isOwner = config.OwnerName?.includes(m.sender);
 
-  // 🔥 clean VIP (tidak setiap message)
-  if (Math.random() < 0.02) cleanExpiredVip(); // 2% chance
+  // // 🔥 clean VIP (tidak setiap message)
+  // if (Math.random() < 0.02) cleanExpiredVip(); // 2% chance
 
-  // 🔥 cek VIP hanya jika bukan whitelist & bukan owner
-  if (!noVipCmd.includes(command) && !isOwner) {
-    const isVip = checkVip(m.chat);
+  // // 🔥 cek VIP hanya jika bukan whitelist & bukan owner
+  // if (!noVipCmd.includes(command) && !isOwner) {
+  //   const isVip = checkVip(m.chat);
 
-    if (!isVip) {
-      return conn.sendMessage(
-        m.chat,
-        {
-          text: "Grup belum VIP.\nHubungi owner:\n085664393331 (dimas)",
-        },
-        { quoted: m }
-      );
-    }
-  }
+  //   if (!isVip) {
+  //     return conn.sendMessage(
+  //       m.chat,
+  //       {
+  //         text: "Grup belum VIP.\nHubungi owner:\n085664393331 (dimas)",
+  //       },
+  //       { quoted: m }
+  //     );
+  //   }
+  // }
 
   const isButtonResponse =
     m.message?.buttonsResponseMessage ||
