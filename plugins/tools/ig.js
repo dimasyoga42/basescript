@@ -4,7 +4,7 @@ import { sendImage, sendText, sendVideo } from "../../src/config/message.js";
 
 const handler = async (m, { conn }) => {
   try {
-    const link = m.text.replace(/\.ig/, "").trim();
+    const link = m.text.replace(/\.dlig/, "").trim();
     console.log(link);
     if (!link)
       return sendText(
@@ -39,7 +39,7 @@ const handler = async (m, { conn }) => {
     sendText(conn, m.chat, config.message.error, m);
   }
 };
-handler.command = "ig";
+handler.command = "dlig";
 handler.category = "Menu Tools";
 handler.submenu = "Tools";
 export default handler;
