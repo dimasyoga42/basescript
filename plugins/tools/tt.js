@@ -9,7 +9,7 @@ import {
 
 const handler = async (m, { conn }) => {
   try {
-    const link = m.text.replace(/\.tt|.tiktok/, "").trim();
+    const link = m.text.replace(/\.dltitok|.tiktok/, "").trim();
     if (!link) return sendText(conn, m.chat, config.message.invalid, m);
     const { data } = await axios.get(
       `https://api.deline.web.id/downloader/tiktok?url=${encodeURIComponent(link)}`,
@@ -52,7 +52,7 @@ const handler = async (m, { conn }) => {
   }
 };
 
-handler.command = "tt";
+handler.command = "dltitok";
 handler.alias = ["tiktok"];
 handler.category = "Menu Tools";
 handler.submenu = "Tools";
