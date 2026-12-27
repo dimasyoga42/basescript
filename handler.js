@@ -55,7 +55,7 @@ export async function runCommand(conn, m, plugins) {
 
   if (!body) return;
   if (!body.startsWith(prefix)) return;
-  if (!m.chat?.endsWith("@g.us")) return;
+  //if (!m.chat?.endsWith("@g.us")) return;
   if (isMuted(m)) return;
   if (await isBan(conn, m)) return;
 
