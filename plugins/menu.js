@@ -46,7 +46,7 @@ async function loadCategories() {
 }
 
 function buildCategorySection(category, commands, prefix) {
-  const list = commands.map((command) => `➤ ${prefix}${command}`).join("\n");
+  const list = commands.map((command) => `~ ${prefix}${command}`).join("\n");
   return `*${category}*\n${list}`;
 }
 
