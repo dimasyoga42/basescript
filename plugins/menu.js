@@ -12,10 +12,12 @@ Version: 1.2.5
 Website: https://dimasyogaaa.vercel.app
 Owner: Dimas Yoga (085664393331)
 
+_bisa digunakan melalui chat private, gunakan secara bijak jika spam dan kurang beretika akan saya cabut kembali_
+
 *Rules*
 - dilarang spam cmd tertentu
 - dilarang membuat stiker jomok
-- bot hanya merespon chat grub tidak chat pribadi`;
+`;
 
 async function getPrefix(chatId) {
   try {
