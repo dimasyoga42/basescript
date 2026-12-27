@@ -1,11 +1,9 @@
 import path from "path";
 import { config } from "../config.js";
-import { buildSelectButton } from "../src/config/message.js";
 import { getUserData } from "../src/config/func.js";
 
 const db = path.resolve("db", "prefix.json");
-const CAPTION_LIMIT = 1800; // batas karakter command di caption
-const DEFAULT_CATEGORY = "menu admin"; // kategori yang tampil di caption awal
+const DEFAULT_CATEGORY = "menu admin";
 const THUMBNAIL = "https://server.neurasama.my.id/etc/thumbnail";
 
 const INFO = `*Informasi Bot*
@@ -19,90 +17,93 @@ Owner: Dimas Yoga (085664393331)
 - dilarang membuat stiker jomok
 - bot hanya merespon chat grub tidak chat pribadi`;
 
-// Ambil prefix per chat (default ".")
 async function getPrefix(chatId) {
   try {
-    const data = await getUserData(db); // aman walau sync atau async
+    const data = await getUserData(db);
     const pref = Array.isArray(data) ? data.find((i) => i?.id === chatId) : null;
     return pref?.prefix || ".";
-  } catch (e) {
-    console.error("[menu] gagal baca prefix:", e.message);
+  } catch (error) {
+    console.error("[menu] gagal baca prefix:", error?.message);
     return ".";
   }
 }
 
-// Kelompokkan command berdasarkan kategori plugin
 async function loadCategories() {
-  const { plugins } = await import("./index.js");
-  const categories = {};
-  for (const plugin of Object.values(plugins)) {
-    if (!plugin?.command) continue;
-    const cmds = [plugin.command].flat().filter((c) => typeof c === "string");
-    if (!cmds.length) continue;
-    const cat = plugin.category || "other";
-    (categories[cat] ??= []).push(...cmds);
+  try {
+    const { plugins } = await import("./index.js");
+    const categories = {};
+    for (const plugin of Object.values(plugins ?? {})) {
+      if (!plugin?.command) continue;
+      const cmds = [plugin.command].flat().filter((c) => typeof c === "string");
+      if (!cmds.length) continue;
+      const cat = plugin.category || "other";
+      (categories[cat] ??= []).push(...cmds);
+    }
+    return categories;
+  } catch (error) {
+    throw new Error(`gagal memuat plugin: ${error?.message}`);
   }
-  return categories;
 }
 
-// Ambil baris sebanyak muat dalam limit, dipotong rapi per baris (bukan di tengah kata)
-function fitLines(lines, limit) {
-  const out = [];
-  let len = 0;
-  for (const line of lines) {
-    if (len + line.length + 1 > limit) return { text: out.join("\n"), truncated: true };
-    out.push(line);
-    len += line.length + 1;
+function buildCategorySection(category, commands, prefix) {
+  const list = commands.map((command) => `➤ ${prefix}${command}`).join("\n");
+  return `*${category}*\n${list}`;
+}
+
+function sortCategories(catNames) {
+  const isDefault = (name) => name.toLowerCase() === DEFAULT_CATEGORY;
+  return [...catNames].sort((a, b) => Number(isDefault(b)) - Number(isDefault(a)));
+}
+
+function buildMainBody(categories, prefix, query) {
+  const safeQuery = query.replace(/[*_~`]/g, "").slice(0, 50);
+  const sections = [INFO];
+
+  if (query) sections.push(`_Kategori "${safeQuery}" tidak ditemukan._`);
+
+  for (const category of sortCategories(Object.keys(categories))) {
+    sections.push(buildCategorySection(category, categories[category], prefix));
   }
-  return { text: out.join("\n"), truncated: false };
+
+  return sections.join("\n\n");
 }
 
 const handler = async (m, { conn }) => {
-  const query = (m.text || "").trim().split(/\s+/).slice(1).join(" ").trim().toLowerCase();
+  if (!m?.chat || !conn) return;
 
-  const [categories, prefix] = await Promise.all([loadCategories(), getPrefix(m.chat)]);
-  const catNames = Object.keys(categories);
+  const quotedOptions = m.key && m.message ? { quoted: m } : {};
 
-  // Tombol pilih kategori
-  const selectButton = buildSelectButton(
-    "Menu Command",
-    "Silahkan pilih salah satu",
-    catNames.map((cat) => ({
-      title: cat,
-      description: `Lihat command ${cat}`,
-      id: `${prefix}menu ${cat}`,
-    })),
-  );
+  try {
+    const query = (m.text ?? "").trim().split(/\s+/).slice(1).join(" ").toLowerCase();
+    const [categories, prefix] = await Promise.all([loadCategories(), getPrefix(m.chat)]);
+    const matched = Object.keys(categories).find((c) => c.toLowerCase() === query);
 
-  let body;
-  const matched = catNames.find((c) => c.toLowerCase() === query);
+    const body = matched
+      ? buildCategorySection(matched, categories[matched], prefix)
+      : buildMainBody(categories, prefix, query);
 
-  if (matched) {
-    // .menu <kategori> -> tampilkan command kategori itu saja
-    const cmds = categories[matched].map((c) => `➤ ${prefix}${c}`).join("\n");
-    body = `*Kategori: ${matched}*\n${cmds}`;
-  } else {
-    // .menu -> info bot + kategori default (Menu Admin) saja, sisanya lewat tombol
-    const defCat = catNames.find((c) => c.toLowerCase() === DEFAULT_CATEGORY);
-    const notFound = query ? `_Kategori "${query}" tidak ditemukan._\n\n` : "";
-    let list = "";
-    if (defCat) {
-      const lines = categories[defCat].map((c) => `➤ ${prefix}${c}`);
-      const { text, truncated } = fitLines(lines, CAPTION_LIMIT);
-      list = `*${defCat}*\n${text}${truncated ? "\n..." : ""}\n\n`;
+    const footer = config?.OwnerName ? `\n\n_${config.OwnerName}_` : "";
+
+    await conn.sendMessage(
+      m.chat,
+      {
+        image: { url: THUMBNAIL },
+        caption: `${body}${footer}`,
+      },
+      quotedOptions,
+    );
+  } catch (error) {
+    console.error("[menu] gagal menampilkan menu:", error?.message);
+    try {
+      await conn.sendMessage(
+        m.chat,
+        { text: "Gagal menampilkan menu, silakan coba lagi." },
+        quotedOptions,
+      );
+    } catch (sendError) {
+      console.error("[menu] gagal mengirim pesan error:", sendError?.message);
     }
-    body = `${INFO}\n\n${notFound}${list}_Pilih kategori lain lewat tombol di bawah_`;
   }
-
-  await conn.sendButton(m.chat, {
-    image: { url: THUMBNAIL },
-    caption: body,
-    buttons: [selectButton],
-    button: [selectButton], // kompatibilitas versi luna-lib lama
-    footer: config.OwnerName,
-    bottom_sheet: true,
-    bottom_name: "daftar menu",
-  });
 };
 
 handler.command = "menu";
