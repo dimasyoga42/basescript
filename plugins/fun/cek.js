@@ -1,3 +1,4 @@
+import { config } from "../../config.js";
 import { sendFancyText, sendText } from "../../src/config/message.js";
 
 const handler = (m, { conn }) => {
@@ -6,7 +7,7 @@ const handler = (m, { conn }) => {
     const query = m.text.replace(/\.cek/, "").trim();
     if (!query)
       return sendFancyText(conn, m.chat, {
-        title: "Neura Sama",
+        title: config.BotName,
         body: "waah gagal nih",
         text: "format salah gunakan .cek ganteng",
         thumbnail:
@@ -18,7 +19,7 @@ const handler = (m, { conn }) => {
     sendText(conn, m.chat, `${random}% ${query}`, m);
   } catch (err) {
     sendFancyText(conn, m.chat, {
-      title: "Neura Sama",
+      title: config.BotName,
       body: "waah gagal nih",
       text: "coba di ulang lagi",
       thumbnail:

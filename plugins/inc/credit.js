@@ -2,7 +2,7 @@ import { config } from "../../config.js";
 
 const handler = async (m, { conn }) => {
   const mtext =
-    `Neura Sama dikembangkan sendiri Oleh Dimas Yoga dengan menggunakan engine baileys, dan dibangun atas dasar project gabut dan untuk memenuhi kebutuhan pribadi. yang kini di open public. saya berterimakasih pada teman teman yang ikut berkontribusi dari saran dan keritik dalam pengembangan bot ini. dan sepecial thanks untuk sumber public:
+    `${config.BotName} dikembangkan sendiri Oleh Dimas Yoga dengan menggunakan engine baileys, dan dibangun atas dasar project gabut dan untuk memenuhi kebutuhan pribadi. yang kini di open public. saya berterimakasih pada teman teman yang ikut berkontribusi dari saran dan keritik dalam pengembangan bot ini. dan sepecial thanks untuk sumber public:
   - coryn.club
   - toram-id
   - Toram Yo

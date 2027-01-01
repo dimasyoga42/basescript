@@ -1,6 +1,7 @@
 import { getUserData, saveUserData } from "../../src/config/func.js";
 import { sendFancyText, sendText } from "../../src/config/message.js";
 import path from "path";
+import { config } from "../../config.js";
 
 const db = path.resolve("db", "afk.json");
 
@@ -45,7 +46,7 @@ export const checkUnAfk = async (conn, mchat, m) => {
   } catch (err) {
     console.error("Error di checkUnAfk:", err);
     sendFancyText(conn, mchat, {
-      title: "Neura Sama",
+      title: config.BotName,
       body: "waah gagal nih",
       text: "coba di ulang lagi",
       thumbnail:

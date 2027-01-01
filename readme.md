@@ -26,6 +26,13 @@
   - `toram` — fitur seputar Toram Online
 - Database Supabase, data lokal JSON di folder `db/` (AFK, banned, mute, profil, raid, VIP, warn).
 - Prefix perintah bawaan: `.` (diatur di `config.js`).
+- **Ganti nama bot** `.setnamabot <nama baru>` (alias `.gantinamabot`,
+  `.setbotname`), khusus admin/owner bot (`config.owner` dan
+  `config.admin`): nama baru langsung berlaku di menu dan semua plugin
+  tanpa restart, dan tersimpan di `db/botname.json` (tidak ter-track git)
+  jadi tidak hilang saat bot direstart. `.setnamabot` tanpa nama
+  menampilkan nama bot sekarang, `.setnamabot reset` mengembalikan nama
+  bawaan dari `config.js`. Nama maksimal 40 karakter.
 - **Downloader universal** `.dl <url>` (alias `.download`): satu perintah untuk
   TikTok, Instagram, YouTube, Facebook, X/Twitter, Pinterest, dan URL media
   langsung (mp4/mp3/jpg/png). Platform terdeteksi otomatis dari URL, mesin

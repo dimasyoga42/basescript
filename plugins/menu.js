@@ -59,7 +59,7 @@ function sortCategories(catNames) {
 
 function buildMainBody(categories, prefix, query) {
   const safeQuery = query.replace(/[*_~`]/g, "").slice(0, 50);
-  const sections = [INFO];
+  const sections = [`*${config.BotName}*`, INFO];
 
   if (query) sections.push(`_Kategori "${safeQuery}" tidak ditemukan._`);
 
