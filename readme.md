@@ -33,6 +33,15 @@
   turun bila hasil melewati batas ukuran WhatsApp (bawaan 50 MB, atur lewat
   env `DL_MAX_MB`; batas waktu env `DL_TIMEOUT_MS`). Hanya media publik yang
   bisa diunduh — akun privat/butuh login akan ditolak dengan pesan jelas.
+- **Putar Musik YouTube** `.play <judul lagu>` (alias `.p`): cari lagu di
+  YouTube (yt-dlp `ytsearch`, tanpa API key), hasil pencarian muncul
+  sebagai tombol/list untuk dipilih (ada fallback teks), ketuk satu lagu
+  dan audionya (m4a) langsung dikirim beserta judul, channel, durasi,
+  dan sumbernya. `.play <judul> langsung` mengunduh hasil teratas tanpa
+  memilih, `.play <url youtube>` mengambil audio dari tautan. Batas
+  durasi 15 menit dan ukuran 25 MB (env `PLAY_MAX_MB`, batas waktu
+  `PLAY_TIMEOUT_MS`); satu permintaan per pengguna, cache pencarian
+  5 menit.
 - **Skill Simulator Coryn Club** `.skillsim` (alias `.skillbuild`, `.simskill`):
   scraping halaman HTML publik coryn.club (tanpa API publik, tanpa login).
   Semua langkah pakai tombol/list interaktif WhatsApp (ada fallback teks bila
