@@ -26,6 +26,13 @@
   - `toram` — fitur seputar Toram Online
 - Database Supabase, data lokal JSON di folder `db/` (AFK, banned, mute, profil, raid, VIP, warn).
 - Prefix perintah bawaan: `.` (diatur di `config.js`).
+- **Downloader universal** `.dl <url>` (alias `.download`): satu perintah untuk
+  TikTok, Instagram, YouTube, Facebook, X/Twitter, Pinterest, dan URL media
+  langsung (mp4/mp3/jpg/png). Platform terdeteksi otomatis dari URL, mesin
+  unduhnya `ytdlp-nodejs` (tanpa API key), kualitas maks 720p dan otomatis
+  turun bila hasil melewati batas ukuran WhatsApp (bawaan 50 MB, atur lewat
+  env `DL_MAX_MB`; batas waktu env `DL_TIMEOUT_MS`). Hanya media publik yang
+  bisa diunduh — akun privat/butuh login akan ditolak dengan pesan jelas.
 
 ## Persyaratan
 
