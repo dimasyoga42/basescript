@@ -1,7 +1,9 @@
 // Cari crysta (xtal) Toram Online berdasarkan stat (tabel xtal di Supabase).
 //
 // Alur tombol seperti .itemfilter, maunya Tracy:
-//   .statsxtal            -> stat yang ingin dicari muncul sebagai button
+//   .statsxtal            -> grup stat muncul sebagai button
+//   ketuk grup            -> stat dalam grup itu muncul sebagai button
+//                            (20 per halaman, ada tombol berikutnya/sebelumnya)
 //   ketuk stat            -> button persen / flat / semua (bila ada variannya)
 //   ketik nilai minimum   -> angka saja, mis. 20 (sesi per chat+pengirim,
 //                            5 menit, lewat hook onText di handler.js;
@@ -25,6 +27,12 @@
 //     baris Supabase, lalu disaring persis di bot; hasil di-cache 5 menit.
 //   - "mp" sekarang MaxMP (sama seperti .itemfilter); Magic Pierce
 //     ditulis "mpierce". Versi lama memakai "mp" untuk Magic Pierce.
+//   - Semua stat angka yang ada di crysta data Coryn Club dimasukkan
+//     (533 crysta, 94 nama stat unik): termasuk DTE (% stronger against
+//     Neutral/Fire/Water), Reduce Dmg (...), Barrier Cooldown, Reflect,
+//     Recoil, MATK UP (AGI %), Tumble/Stun Unavailable, Revive Time, dan
+//     Item Cooldown. Baris non-angka "Upgrade for ..." bukan stat, jadi
+//     tidak dimasukkan.
 // Alias command: .statxtal, .xtalstat
 
 import { config } from "../../config.js";
@@ -64,7 +72,7 @@ function buatStat({ dasar, label, grup, aliases = [], persen = null, flat = null
     });
   } else if (persen) {
     entries.push({
-      key: dasar, dasar, label: label.endsWith("%") ? label : `${label} %`,
+      key: dasar, dasar, label: label.includes("%") ? label : `${label} %`,
       labelDasar: label, grup, varian: "persen", aliases, patterns: persen,
     });
   } else if (flat) {
@@ -94,6 +102,11 @@ const STATS = [
   ...buatStat({ dasar: "addmelee", label: "Additional Melee", grup: "Serangan", aliases: ["additional melee"], persen: ["Additional Melee %"] }),
   ...buatStat({ dasar: "addmagic", label: "Additional Magic", grup: "Serangan", aliases: ["additional magic"], persen: ["Additional Magic %"] }),
   ...buatStat({ dasar: "absacc", label: "Absolute Accuracy", grup: "Serangan", aliases: ["absolute accuracy"], persen: ["Absolute Accuracy %"] }),
+  ...buatStat({ dasar: "matk up agi", label: "MATK UP (AGI %)", grup: "Serangan", aliases: ["matk up (agi %)", "matk up agi%"], persen: ["MATK UP (AGI %)"] }),
+  // --- damage to element (di crysta hanya Neutral/Fire/Water yang ada) ---
+  ...buatStat({ dasar: "dte neutral", label: "DTE Neutral", grup: "Damage to Element", aliases: ["dte netral", "stronger against neutral", "% stronger against neutral"], persen: ["% stronger against Neutral"] }),
+  ...buatStat({ dasar: "dte fire", label: "DTE Fire", grup: "Damage to Element", aliases: ["dte api", "stronger against fire", "% stronger against fire"], persen: ["% stronger against Fire"] }),
+  ...buatStat({ dasar: "dte water", label: "DTE Water", grup: "Damage to Element", aliases: ["dte air", "stronger against water", "% stronger against water"], persen: ["% stronger against Water"] }),
   // --- pertahanan ---
   ...buatStat({ dasar: "def", label: "DEF", grup: "Pertahanan", aliases: ["base def"], persen: ["DEF %"], flat: ["DEF", "Base DEF"] }),
   ...buatStat({ dasar: "mdef", label: "MDEF", grup: "Pertahanan", persen: ["MDEF %"], flat: ["MDEF"] }),
@@ -106,9 +119,20 @@ const STATS = [
   ...buatStat({ dasar: "evasion", label: "Evasion Recharge", grup: "Pertahanan", aliases: ["evasion recharge"], persen: ["Evasion Recharge %"] }),
   ...buatStat({ dasar: "dodge", label: "Dodge", grup: "Pertahanan", aliases: ["flee"], persen: ["Dodge %"], flat: ["Dodge"] }),
   ...buatStat({ dasar: "absdodge", label: "Absolute Dodge", grup: "Pertahanan", aliases: ["absolute dodge"], persen: ["Absolute Dodge %"] }),
-  ...buatStat({ dasar: "fracbarrier", label: "Fractional Barrier", grup: "Pertahanan", aliases: ["fractional barrier"], persen: ["Fractional Barrier %"] }),
-  ...buatStat({ dasar: "pbarrier", label: "Physical Barrier", grup: "Pertahanan", aliases: ["physical barrier"], flat: ["Physical Barrier"] }),
-  ...buatStat({ dasar: "mbarrier", label: "Magic Barrier", grup: "Pertahanan", aliases: ["magic barrier"], flat: ["Magic Barrier"] }),
+  ...buatStat({ dasar: "fracbarrier", label: "Fractional Barrier", grup: "Barrier & Reduce", aliases: ["fractional barrier"], persen: ["Fractional Barrier %"] }),
+  ...buatStat({ dasar: "pbarrier", label: "Physical Barrier", grup: "Barrier & Reduce", aliases: ["physical barrier"], flat: ["Physical Barrier"] }),
+  ...buatStat({ dasar: "mbarrier", label: "Magic Barrier", grup: "Barrier & Reduce", aliases: ["magic barrier"], flat: ["Magic Barrier"] }),
+  ...buatStat({ dasar: "barrier cooldown", label: "Barrier Cooldown", grup: "Barrier & Reduce", aliases: ["barrier cd"], persen: ["Barrier Cooldown %"] }),
+  ...buatStat({ dasar: "reflect", label: "Reflect", grup: "Barrier & Reduce", persen: ["Reflect %"] }),
+  ...buatStat({ dasar: "recoil", label: "Recoil", grup: "Barrier & Reduce", persen: ["Recoil %"] }),
+  ...buatStat({ dasar: "reduce bowling", label: "Reduce Dmg (Bowling)", grup: "Barrier & Reduce", aliases: ["reduce dmg bowling", "reduce damage bowling"], persen: ["Reduce Dmg (Bowling) %", "Reduce Damage (Bowling) %"] }),
+  ...buatStat({ dasar: "reduce bullet", label: "Reduce Dmg (Bullet)", grup: "Barrier & Reduce", aliases: ["reduce dmg bullet", "reduce damage bullet"], persen: ["Reduce Dmg (Bullet) %", "Reduce Damage (Bullet) %"] }),
+  ...buatStat({ dasar: "reduce floor", label: "Reduce Dmg (Floor)", grup: "Barrier & Reduce", aliases: ["reduce dmg floor", "reduce damage floor"], persen: ["Reduce Dmg (Floor) %", "Reduce Damage (Floor) %"] }),
+  ...buatStat({ dasar: "reduce charge", label: "Reduce Dmg (Charge)", grup: "Barrier & Reduce", aliases: ["reduce dmg charge", "reduce damage charge"], persen: ["Reduce Dmg (Charge) %", "Reduce Damage (Charge) %"] }),
+  ...buatStat({ dasar: "reduce straight line", label: "Reduce Dmg (Straight Line)", grup: "Barrier & Reduce", aliases: ["reduce dmg straight line", "reduce damage straight line"], persen: ["Reduce Dmg (Straight Line) %", "Reduce Damage (Straight Line) %"] }),
+  ...buatStat({ dasar: "reduce foe epicenter", label: "Reduce Dmg (Foe Epicenter)", grup: "Barrier & Reduce", aliases: ["reduce dmg foe epicenter", "reduce damage foe epicenter"], persen: ["Reduce Dmg (Foe Epicenter) %", "Reduce Damage (Foe Epicenter) %"] }),
+  ...buatStat({ dasar: "reduce player epicenter", label: "Reduce Dmg (Player Epicenter)", grup: "Barrier & Reduce", aliases: ["reduce dmg player epicenter", "reduce damage player epicenter"], persen: ["Reduce Dmg (Player Epicenter) %", "Reduce Damage (Player Epicenter) %"] }),
+  ...buatStat({ dasar: "reduce explosion", label: "Reduce Explosion", grup: "Barrier & Reduce", aliases: ["reduce dmg explosion"], persen: ["Reduce Explosion %"] }),
   ...buatStat({ dasar: "resist neutral", label: "Neutral Resistance", grup: "Pertahanan", aliases: ["neutral resistance", "resist netral"], persen: ["Neutral Resistance %"] }),
   ...buatStat({ dasar: "resist fire", label: "Fire Resistance", grup: "Pertahanan", aliases: ["fire resistance", "resist api"], persen: ["Fire Resistance %"] }),
   ...buatStat({ dasar: "resist water", label: "Water Resistance", grup: "Pertahanan", aliases: ["water resistance", "resist air"], persen: ["Water Resistance %"] }),
@@ -128,12 +152,17 @@ const STATS = [
   ...buatStat({ dasar: "mpregen", label: "Natural MP Regen", grup: "HP/MP & Utilitas", aliases: ["natural mp regen", "mp regen"], persen: ["Natural MP Regen %"], flat: ["Natural MP Regen"] }),
   ...buatStat({ dasar: "drop", label: "Drop Rate", grup: "HP/MP & Utilitas", aliases: ["drop rate"], persen: ["Drop Rate %"] }),
   ...buatStat({ dasar: "exp", label: "EXP Gain", grup: "HP/MP & Utilitas", aliases: ["exp gain"], persen: ["EXP Gain %"] }),
+  ...buatStat({ dasar: "revive time", label: "Revive Time", grup: "HP/MP & Utilitas", aliases: ["revive"], persen: ["Revive Time %"] }),
+  ...buatStat({ dasar: "item cooldown", label: "Item Cooldown", grup: "HP/MP & Utilitas", aliases: ["item cd", "cooldown item"], flat: ["Item Cooldown"] }),
   // --- stat dasar ---
   ...buatStat({ dasar: "str", label: "STR", grup: "Stat Dasar", persen: ["STR %"], flat: ["STR"] }),
   ...buatStat({ dasar: "int", label: "INT", grup: "Stat Dasar", persen: ["INT %"], flat: ["INT"] }),
   ...buatStat({ dasar: "vit", label: "VIT", grup: "Stat Dasar", persen: ["VIT %"], flat: ["VIT"] }),
   ...buatStat({ dasar: "agi", label: "AGI", grup: "Stat Dasar", persen: ["AGI %"], flat: ["AGI"] }),
   ...buatStat({ dasar: "dex", label: "DEX", grup: "Stat Dasar", persen: ["DEX %"], flat: ["DEX"] }),
+  // --- lainnya ---
+  ...buatStat({ dasar: "tumble unavailable", label: "Tumble Unavailable", grup: "Lainnya", aliases: ["anti tumble", "tumble"], flat: ["Tumble Unavailable"] }),
+  ...buatStat({ dasar: "stun unavailable", label: "Stun Unavailable", grup: "Lainnya", aliases: ["anti stun", "stun"], flat: ["Stun Unavailable"] }),
 ];
 
 const normalize = (text = "") =>
@@ -315,10 +344,18 @@ async function fetchXtal(stat) {
   if (cached && Date.now() - cached.waktu < CACHE_MS) return cached.data;
 
   // Kata kunci ilike memakai nama stat tanpa "%" agar hasil kasarnya sempit;
-  // penyaringan persis per baris dilakukan filterXtal().
-  const keywords = [...new Set(stat.patterns.map((p) => p.replace(/\s*%$/, "")))];
+  // penyaringan persis per baris dilakukan filterXtal(). Nama berkurung
+  // seperti "Reduce Dmg (Bowling) %" dipotong sebelum kurungnya, karena
+  // ilike "%Reduce Dmg Bowling%" tidak akan mengenai teks aslinya.
+  const keywords = [
+    ...new Set(
+      stat.patterns.map((p) =>
+        p.replace(/\s*%$/, "").split("(")[0].replace(/^%\s*/, "").trim(),
+      ),
+    ),
+  ].filter(Boolean);
   const orFilter = keywords
-    .map((k) => `stats.ilike.%${k.replace(/[%(),_]/g, "")}%`)
+    .map((k) => `stats.ilike.%${k.replace(/[%(),_\\]/g, "")}%`)
     .join(",");
 
   const semua = [];
@@ -368,32 +405,104 @@ async function kirimPilihan(conn, m, { text, judulTombol, sections, bottomName }
   }
 }
 
+// Kata kunci grup untuk tombol/bantuan, urut tampil di menu.
+const GRUP_BANTUAN = {
+  serangan: "Serangan",
+  dte: "Damage to Element",
+  pertahanan: "Pertahanan",
+  barrier: "Barrier & Reduce",
+  utilitas: "HP/MP & Utilitas",
+  dasar: "Stat Dasar",
+  lainnya: "Lainnya",
+};
+const KATA_GRUP = Object.fromEntries(
+  Object.entries(GRUP_BANTUAN).map(([key, grup]) => [grup, key]),
+);
+const STAT_PER_HALAMAN = 20;
+
 function menuStat(conn, m) {
   const dasar = daftarDasar();
-  const grups = [...new Set(dasar.map((d) => d.grup))];
-  const sections = grups.map((grup) => ({
-    title: grup,
-    rows: dasar
-      .filter((d) => d.grup === grup)
-      .map((d) => ({
-        title: d.label,
-        description: `Cari xtal dengan ${d.label}`,
-        id: `.statsxtal pilih ${d.dasar}`,
-      })),
-  }));
+  const grups = Object.values(GRUP_BANTUAN).filter((grup) =>
+    dasar.some((d) => d.grup === grup),
+  );
+  const sections = [
+    {
+      title: "Grup Stat",
+      rows: [
+        ...grups.map((grup) => ({
+          title: grup,
+          description: `${dasar.filter((d) => d.grup === grup).length} stat — ketuk untuk memilih`,
+          id: `.statsxtal grup ${KATA_GRUP[grup]}`,
+        })),
+        {
+          title: "Bantuan cara pakai",
+          description: "Daftar kata stat yang bisa dituliskan",
+          id: ".statsxtal help",
+        },
+      ],
+    },
+  ];
   const text = [
     "*Cari Xtal Berdasarkan Stat*",
-    "Pilih stat yang ingin dicari di tombol bawah. Setelah itu pilih persen/flat-nya, lalu ketik sendiri nilai minimumnya.",
+    "Pilih grup stat di tombol bawah, lalu ketuk stat yang ingin dicari. Setelah itu pilih persen/flat-nya, lalu ketik sendiri nilai minimumnya.",
     "",
     "Bisa juga diketik langsung, contoh:",
     "• .statsxtal cr 20 — Critical Rate minimal 20",
     "• .statsxtal cr% 5 — Critical Rate % minimal 5",
     "• .statsxtal cd>=10 — Critical Damage ≥ 10",
-    "• .statsxtal ampr 10 — Attack MP Recovery minimal 10",
+    "• .statsxtal dte fire 5 — % stronger against Fire minimal 5",
+    "• .statsxtal reduce bowling 10 — Reduce Dmg (Bowling) % minimal 10",
     "",
     "Bantuan lengkap + daftar kata stat: .statsxtal help",
   ].join("\n");
-  return kirimPilihan(conn, m, { text, judulTombol: "Pilih Stat", sections });
+  return kirimPilihan(conn, m, { text, judulTombol: "Pilih Grup Stat", sections });
+}
+
+/** Tombol stat dalam satu grup, 20 per halaman. */
+function menuGrup(conn, m, grup, halaman = 1) {
+  const dasar = daftarDasar().filter((d) => d.grup === grup);
+  const totalHalaman = Math.max(1, Math.ceil(dasar.length / STAT_PER_HALAMAN));
+  const hal = Math.min(Math.max(1, halaman), totalHalaman);
+  const tampil = dasar.slice((hal - 1) * STAT_PER_HALAMAN, hal * STAT_PER_HALAMAN);
+  const rows = tampil.map((d) => {
+    const varians = varianDari(d.dasar);
+    return {
+      title: d.label,
+      description:
+        varians.length > 1
+          ? "Ada versi persen dan flat — dipilih berikutnya"
+          : `Cari xtal dengan ${d.label}, lalu ketik nilai minimum`,
+      id: `.statsxtal pilih ${d.dasar}`,
+    };
+  });
+  if (hal < totalHalaman) {
+    rows.push({
+      title: "Stat berikutnya →",
+      description: `Halaman ${hal + 1} dari ${totalHalaman} grup ${grup}`,
+      id: `.statsxtal grup ${KATA_GRUP[grup]} ${hal + 1}`,
+    });
+  }
+  if (hal > 1) {
+    rows.push({
+      title: "← Stat sebelumnya",
+      description: `Halaman ${hal - 1} dari ${totalHalaman} grup ${grup}`,
+      id: `.statsxtal grup ${KATA_GRUP[grup]} ${hal - 1}`,
+    });
+  }
+  rows.push({
+    title: "← Kembali ke grup",
+    description: "Pilih grup stat lain",
+    id: ".statsxtal",
+  });
+  const text = [
+    `*Stat grup ${grup}*${totalHalaman > 1 ? ` (halaman ${hal}/${totalHalaman})` : ""}`,
+    "Pilih stat yang ingin dicari di tombol bawah. Stat yang punya versi persen dan flat akan ditanya dulu mau yang mana, lalu kamu ketik nilai minimumnya.",
+  ].join("\n");
+  return kirimPilihan(conn, m, {
+    text,
+    judulTombol: "Pilih Stat",
+    sections: [{ title: grup, rows }],
+  });
 }
 
 function menuVarian(conn, m, dasar) {
@@ -490,12 +599,6 @@ async function tampilkanHasil(conn, m, stat, operator, target) {
 // Dibangkitkan dari STATS di atas agar daftarnya selalu sama persis dengan
 // yang benar-benar bisa dituliskan.
 const KATA_BANTUAN = ["help", "bantuan", "cara", "panduan", "tolong"];
-const GRUP_BANTUAN = {
-  serangan: "Serangan",
-  pertahanan: "Pertahanan",
-  utilitas: "HP/MP & Utilitas",
-  dasar: "Stat Dasar",
-};
 
 function barisBantuanStat(stat) {
   const alias = stat.aliases.length ? ` (juga: ${stat.aliases.join(", ")})` : "";
@@ -510,7 +613,7 @@ function teksBantuanGrup(grup) {
     "",
     ...stats.map(barisBantuanStat),
     "",
-    "Contoh: .statsxtal cr 20, .statsxtal cr% 5, .statsxtal cr flat 20, .statsxtal cd>=10",
+    "Contoh: .statsxtal cr 20, .statsxtal cr% 5, .statsxtal cr flat 20, .statsxtal cd>=10, .statsxtal dte fire 5, .statsxtal reduce bowling 10",
     "Bantuan lengkap: .statsxtal help",
   ].join("\n");
 }
@@ -521,7 +624,7 @@ function teksBantuan() {
     "*Bantuan Cari Xtal Berdasarkan Stat*",
     "",
     "*Cara pakai pakai tombol:*",
-    "1. .statsxtal — stat yang ingin dicari muncul sebagai button, ketuk satu.",
+    "1. .statsxtal — pilih grup stat, lalu stat yang ingin dicari muncul sebagai button, ketuk satu.",
     "2. Ketuk persen / flat / semua (bila statnya punya varian).",
     "3. Ketik sendiri nilai minimumnya (angka saja), contoh: 20",
     "   (berlaku 5 menit untuk kamu di chat ini; operator juga bisa: >=10;",
@@ -534,6 +637,8 @@ function teksBantuan() {
     "• .statsxtal cr flat 20 — Critical Rate flat saja, minimal 20",
     "• .statsxtal cd>=10 — operator >=, >, <=, <, = juga bisa",
     "• .statsxtal critical rate > 25 — nama panjang juga bisa",
+    "• .statsxtal dte fire 5 — % stronger against Fire minimal 5 (dte neutral/fire/water)",
+    "• .statsxtal reduce bowling 10 — Reduce Dmg (Bowling) % minimal 10",
     "",
     "Catatan: kata tanpa % (mis. cr) mencari persen + flat sekaligus;",
     "tambah % untuk persen saja, tambah kata flat untuk flat saja.",
@@ -546,7 +651,7 @@ function teksBantuan() {
   }
   bagian.push(
     "",
-    "Bantuan satu grup saja: .statsxtal help serangan / pertahanan / utilitas / dasar",
+    `Bantuan satu grup saja: .statsxtal help ${Object.keys(GRUP_BANTUAN).join(" / ")}`,
   );
   return bagian.join("\n");
 }
@@ -557,7 +662,7 @@ async function kirimBantuan(conn, m, grupKey) {
     return sendText(
       conn,
       m.chat,
-      `Grup bantuan "${grupKey}" tidak dikenal.\nPilihannya: serangan, pertahanan, utilitas, dasar.\nContoh: .statsxtal help serangan`,
+      `Grup bantuan "${grupKey}" tidak dikenal.\nPilihannya: ${Object.keys(GRUP_BANTUAN).join(", ")}.\nContoh: .statsxtal help serangan`,
       m,
     );
   }
@@ -590,6 +695,29 @@ const handler = async (m, { conn, text }) => {
 
     if (KATA_BANTUAN.includes(kata)) {
       return kirimBantuan(conn, m, sisa.join(" "));
+    }
+
+    // Tombol grup -> tombol stat dalam grup itu (20 per halaman).
+    if (kata === "grup") {
+      const bagian = [...sisa];
+      let halaman = 1;
+      if (bagian.length > 1 && /^\d+$/.test(bagian[bagian.length - 1])) {
+        halaman = Number(bagian.pop());
+      }
+      const grup =
+        GRUP_BANTUAN[normalize(bagian.join(" "))] ||
+        Object.values(GRUP_BANTUAN).find(
+          (g) => normalize(g) === normalize(bagian.join(" ")),
+        );
+      if (!grup) {
+        return sendText(
+          conn,
+          m.chat,
+          `Grup stat "${sisa.join(" ")}" tidak dikenal.\nPilih grupnya pakai tombol: .statsxtal\nPilihannya: ${Object.keys(GRUP_BANTUAN).join(", ")}`,
+          m,
+        );
+      }
+      return menuGrup(conn, m, grup, halaman);
     }
 
     // Tombol stat dasar -> menu persen/flat (atau langsung prompt nilai).
@@ -744,7 +872,10 @@ export default handler;
 // Untuk pengujian logika murni tanpa WhatsApp/Supabase.
 export const __test = {
   STATS,
+  GRUP_BANTUAN,
   daftarDasar,
+  menuStat,
+  menuGrup,
   varianDari,
   resolveStat,
   parseStatLine,

@@ -122,18 +122,28 @@
 - **Cari Xtal Berdasarkan Stat** `.statsxtal` (alias `.statxtal`, `.xtalstat`):
   mencari crysta dari tabel `xtal` berdasarkan stat, hasil diurutkan dari
   nilai stat terbesar (30 teratas), ketuk xtal untuk detailnya (`.xtal`).
-  - `.statsxtal` — stat yang ingin dicari muncul sebagai button
-    (Serangan, Pertahanan, HP/MP & Utilitas, Stat Dasar); ketuk stat,
-    lalu ketuk persen / flat / semua, terakhir ketik sendiri nilai
+  - `.statsxtal` — pilih grup stat sebagai button (Serangan, Damage to
+    Element, Pertahanan, Barrier & Reduce, HP/MP & Utilitas, Stat Dasar,
+    Lainnya; 72 stat dasar, semua stat angka crysta Coryn Club), lalu
+    stat dalam grup itu muncul sebagai button (20 per halaman); ketuk
+    stat, lalu ketuk persen / flat / semua, terakhir ketik sendiri nilai
     minimumnya (angka saja, mis. `20`; ketik `batal` untuk membatalkan,
     sesi per chat+pengirim berlaku 5 menit).
   - `.statsxtal cr 20` — jalan pintas ketik langsung, Critical Rate
     minimal 20; `.statsxtal cr% 5` persen saja, `.statsxtal cr flat 20`
     flat saja, operator juga bisa: `.statsxtal cd>=10`.
+  - `.statsxtal dte fire 5` — % stronger against Fire minimal 5
+    (dte neutral/fire/water, yang ada di crysta);
+    `.statsxtal reduce bowling 10` — Reduce Dmg (Bowling) % minimal 10.
+  Contoh kata stat: atk, cr, cd, pp, dte fire, reduce bowling, reflect,
+  recoil, barrier cooldown, matk up agi, tumble unavailable, revive time,
+  item cooldown, ampr, maxhp (daftar lengkapnya di `.statsxtal help`;
+  tambah `%` untuk versi persen saja, mis. `cr%`; tambah `flat` untuk
+  versi flat saja, mis. `cr flat`).
   - `.statsxtal help` (juga `bantuan`/`cara`) — bantuan cara pakai +
     daftar lengkap kata stat yang bisa dituliskan per grup;
-    `.statsxtal help serangan` (atau `pertahanan`, `utilitas`, `dasar`)
-    untuk satu grup saja.
+    `.statsxtal help serangan` (atau `dte`, `pertahanan`, `barrier`,
+    `utilitas`, `dasar`, `lainnya`) untuk satu grup saja.
   Catatan: `mp` artinya MaxMP; Magic Pierce ditulis `mpierce`.
   Ada fallback teks bila tombol tidak didukung; hasil query di-cache 5 menit.
 
