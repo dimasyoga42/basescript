@@ -37,7 +37,7 @@
 ## Persyaratan
 
 - Node.js versi LTS terbaru (disarankan 20+)
-- npm atau yarn
+- Yarn (classic 1.x) — project ini memakai `yarn.lock`, jangan pakai npm agar tidak bentrok
 - Akun WhatsApp untuk nomor bot
 - Project Supabase (untuk database)
 - API key Groq (untuk fitur AI)
@@ -47,7 +47,7 @@
 ```bash
 git clone https://github.com/dimasyoga42/basescript.git
 cd basescript
-npm install
+yarn install
 ```
 
 ## Konfigurasi
@@ -90,7 +90,13 @@ export const config = {
 ## Menjalankan
 
 ```bash
-node index.js
+yarn start
+```
+
+Cek sintaks file utama:
+
+```bash
+yarn run check
 ```
 
 Saat pertama kali jalan, QR code muncul di terminal. Scan dengan WhatsApp
@@ -104,7 +110,7 @@ Untuk menjalankan terus-menerus di server, gunakan process manager seperti
 PM2:
 
 ```bash
-npm install -g pm2
+yarn global add pm2
 pm2 start index.js --name neura-sama
 pm2 logs neura-sama
 ```
@@ -117,6 +123,7 @@ basescript/
 ├── handler.js        # Router perintah dan event ke plugin
 ├── config.js         # Konfigurasi bot (nama, prefix, owner, pesan, API)
 ├── package.json      # Dependensi (type: module / ESM)
+├── yarn.lock         # Lockfile Yarn (satu-satunya lockfile)
 ├── plugins/
 │   ├── index.js      # Loader semua plugin
 │   ├── menu.js       # Menu bot

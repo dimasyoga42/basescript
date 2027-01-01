@@ -1,5 +1,6 @@
 # Dependensi
 node_modules/
+package-lock.json
 
 # Environment & rahasia
 .env
