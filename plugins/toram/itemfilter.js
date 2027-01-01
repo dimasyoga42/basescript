@@ -1,469 +1,395 @@
-// import { config } from "../../config.js";
-// import {
-//   buildSelectButton,
-//   sendFancyText,
-//   sendText,
-// } from "../../src/config/message.js";
-// import { supa } from "../../src/config/supa.js";
+// Filter item Toram Online berdasarkan stat (tabel item_v2 di Supabase).
+//
+// Dulu file ini seluruhnya dikomentari sehingga fiturnya mati. Sekarang
+// dihidupkan lagi dan diperbaiki:
+//   - Kolom Effects formatnya per baris (newline), bukan titik koma lagi;
+//     parsing tetap menerima pemisah lama (";", "|") dan format nilai
+//     "Nama Stat +20" maupun "Nama Stat: 20".
+//   - Pengguna memilih stat lewat tombol list, atau mengetik langsung.
+//   - Bisa nilai minimum/operator: .itemfilter cr 20, .itemfilter cr>=20
+//   - Hasil diurutkan nilai stat terbesar, dibatasi 30 item teratas,
+//     ketuk item untuk detailnya (lanjut ke command .item).
+//   - Query database diambil per halaman (range) agar tidak terpotong
+//     batas bawaan 1000 baris Supabase, lalu disaring persis di bot
+//     (ilike saja tidak cukup: "ATK" ikut mengenai "MATK"/"Base ATK").
+//
+// Pakai:
+//   .itemfilter                 -> menu tombol pilih stat
+//   .itemfilter cr              -> item dengan Critical Rate, terbesar dulu
+//   .itemfilter cr 20           -> Critical Rate minimal 20
+//   .itemfilter cd>=10 --add    -> Critical Damage >= 10, kategori Additional
+//   .itemfilter dte fire 15     -> % stronger against Fire minimal 15
+// Alias command: .filteritem, .statitem
 
-// const STAT_PATTERNS = [
-//   {
-//     aliases: ["atk", "attack", "atk%", "attack%", "atk %"],
-//     patterns: ["ATK %", "Weapon ATK %", "ATK"],
-//     exact: true,
-//   },
-//   {
-//     aliases: ["matk", "magic atk", "magic attack", "m atk"],
-//     patterns: ["MATK %", "MATK"],
-//     exact: true,
-//   },
-//   {
-//     aliases: ["cr", "crt", "critical", "critical rate", "crit rate"],
-//     patterns: ["Critical Rate", "Critical Rate %"],
-//   },
-//   {
-//     aliases: ["cd", "critical damage", "crit damage", "c dmg", "cdmg"],
-//     patterns: ["Critical Damage", "Critical Damage %"],
-//   },
-//   {
-//     aliases: ["hp", "maxhp", "max hp"],
-//     patterns: ["MaxHP", "MaxHP %"],
-//     exact: true,
-//   },
-//   {
-//     aliases: ["maxmp", "max mp"],
-//     patterns: ["MaxMP", "MaxMP %"],
-//     exact: true,
-//   },
-//   {
-//     aliases: ["ampr", "attack mp recovery", "mp recovery"],
-//     patterns: ["Attack MP Recovery"],
-//   },
-//   {
-//     aliases: ["aspd", "attack speed"],
-//     patterns: ["ASPD", "ASPD %"],
-//     exact: true,
-//   },
-//   {
-//     aliases: ["cspd", "cast speed"],
-//     patterns: ["CSPD", "CSPD %"],
-//     exact: true,
-//   },
-//   {
-//     aliases: ["pp", "physical pierce", "phys pierce", "pierce"],
-//     patterns: ["Physical Pierce %"],
-//   },
-//   {
-//     aliases: ["mpierce", "magic pierce", "mp"],
-//     patterns: ["Magic Pierce %"],
-//   },
-//   {
-//     aliases: ["srd", "short range", "short range damage"],
-//     patterns: ["Short Range Damage %"],
-//   },
-//   {
-//     aliases: ["lrd", "long range", "long range damage"],
-//     patterns: ["Long Range Damage %"],
-//   },
-//   {
-//     aliases: ["pres", "physical resistance"],
-//     patterns: ["Physical Resistance %"],
-//   },
-//   {
-//     aliases: ["mres", "magic resistance"],
-//     patterns: ["Magic Resistance %"],
-//   },
-//   {
-//     aliases: [""],
-//   },
-//   {
-//     aliases: ["aggro"],
-//     patterns: ["Aggro %"],
-//   },
-//   {
-//     aliases: ["stability", "stab"],
-//     patterns: ["Stability %", "Stability %"],
-//   },
-//   {
-//     aliases: ["watk", "weapon atk", "base atk"],
-//     patterns: ["Weapon ATK"],
-//   },
-//   {
-//     aliases: ["def", "base def"],
-//     patterns: ["DEF", "DEF %"],
-//     exact: true,
-//   },
-//   {
-//     aliases: ["dte earth", "dte bumi"],
-//     patterns: [
-//       "stronger Againt Earth",
-//       " % stronger Againt Earth",
-//       "stronger Againt Earth %",
-//     ],
-//   },
-//   {
-//     aliases: ["dte dark", "dte gelap", "dte Gelap", "dte Dark"],
-//     patterns: [
-//       "stronger Againt Dark",
-//       "stronger Againt Dark %",
-//       "% stronger Againt Dark",
-//     ],
-//   },
-//   {
-//     aliases: ["dte api", "dte Api", "dte Fire", "dte fire"],
-//     patterns: [
-//       "stronger Againt Fire",
-//       "stronger Againt Fire %",
-//       "% stronger Againt Fire",
-//     ],
-//     exact: true,
-//   },
-//   {
-//     aliases: ["dte water", "dte Water", "dte air", "dte Air"],
-//     patterns: [
-//       "stronger Againt Water",
-//       "stronger Againt Water %",
-//       "% stronger Againt Water",
-//     ],
-//     exact: true,
-//   },
-//   {
-//     aliases: ["dte Cahaya", "dte cahaya", "dte ligth", "dte Ligth"],
-//     patterns: [
-//       "stronger Againt Ligth",
-//       "% stronger Againt Ligth",
-//       "stronger Againt Ligth %",
-//     ],
-//     exact: true,
-//   },
-// ];
+import { config } from "../../config.js";
+import { sendText } from "../../src/config/message.js";
+import { supa } from "../../src/config/supa.js";
+import { logError, logWarn, userErrorMessage } from "../../src/lib/logger.js";
 
-// const CATEGORY_FLAGS = {
-//   "--add": "Additional",
-//   "--ohs": "1 Handed Sword",
-//   "--ths": "2 Handed Sword",
-//   "--bow": "Bow",
-//   "--bwg": "Bowgun",
-//   "--hb": "Halberd",
-//   "--staff": "Staff",
-//   "--knuck": "Knuckles",
-//   "--dagger": "Dagger",
-//   "--arrow": "Arrow",
-//   "--ring": "Special",
-//   "--md": "magic divace",
-// };
+const MAX_TAMPIL = 30;
+const UKURAN_HALAMAN_DB = 1000;
+const MAKS_BARIS_DB = 10000;
+const CACHE_MS = 5 * 60 * 1000;
 
-// const normalizeText = (text = "") =>
-//   text
-//     .toLowerCase()
-//     .replace(/[()%:+\-_/.,]/g, " ")
-//     .replace(/\s+/g, " ")
-//     .trim();
+// Daftar stat: key = alias utama (juga ID tombol), patterns = nama stat
+// persis seperti tertulis di kolom Effects item_v2.
+const STATS = [
+  // --- serangan ---
+  { key: "atk", label: "ATK", grup: "Serangan", aliases: ["attack"], patterns: ["ATK %", "ATK"] },
+  { key: "atk%", label: "ATK %", grup: "Serangan", aliases: ["attack%"], patterns: ["ATK %"] },
+  { key: "matk", label: "MATK", grup: "Serangan", aliases: ["magic atk", "magic attack"], patterns: ["MATK %", "MATK"] },
+  { key: "matk%", label: "MATK %", grup: "Serangan", aliases: [], patterns: ["MATK %"] },
+  { key: "watk", label: "Weapon ATK", grup: "Serangan", aliases: ["weapon atk", "base atk"], patterns: ["Weapon ATK %", "Weapon ATK", "Base ATK"] },
+  { key: "cr", label: "Critical Rate", grup: "Serangan", aliases: ["crt", "critical", "critical rate", "crit rate"], patterns: ["Critical Rate %", "Critical Rate"] },
+  { key: "cr%", label: "Critical Rate %", grup: "Serangan", aliases: ["critical rate%"], patterns: ["Critical Rate %"] },
+  { key: "cd", label: "Critical Damage", grup: "Serangan", aliases: ["cdmg", "critical damage", "crit damage"], patterns: ["Critical Damage %", "Critical Damage"] },
+  { key: "cd%", label: "Critical Damage %", grup: "Serangan", aliases: ["critical damage%"], patterns: ["Critical Damage %"] },
+  { key: "pp", label: "Physical Pierce %", grup: "Serangan", aliases: ["physical pierce", "pierce"], patterns: ["Physical Pierce %"] },
+  { key: "mpierce", label: "Magic Pierce %", grup: "Serangan", aliases: ["magic pierce"], patterns: ["Magic Pierce %"] },
+  { key: "srd", label: "Short Range Damage %", grup: "Serangan", aliases: ["short range", "short range damage"], patterns: ["Short Range Damage %"] },
+  { key: "lrd", label: "Long Range Damage %", grup: "Serangan", aliases: ["long range", "long range damage"], patterns: ["Long Range Damage %"] },
+  { key: "unsheathe", label: "Unsheathe Attack %", grup: "Serangan", aliases: ["unsheathe attack"], patterns: ["Unsheathe Attack %", "Unsheathe Attack"] },
+  { key: "anticipate", label: "Anticipate %", grup: "Serangan", aliases: [], patterns: ["Anticipate %"] },
+  { key: "accuracy", label: "Accuracy", grup: "Serangan", aliases: ["hit"], patterns: ["Accuracy %", "Accuracy"] },
+  { key: "stability", label: "Stability %", grup: "Serangan", aliases: ["stab"], patterns: ["Stability %", "Base Stability %"] },
+  { key: "dte neutral", label: "DTE Neutral %", grup: "Damage to Element", aliases: ["dte netral"], patterns: ["% stronger against Neutral"] },
+  { key: "dte fire", label: "DTE Fire %", grup: "Damage to Element", aliases: ["dte api"], patterns: ["% stronger against Fire"] },
+  { key: "dte water", label: "DTE Water %", grup: "Damage to Element", aliases: ["dte air"], patterns: ["% stronger against Water"] },
+  { key: "dte earth", label: "DTE Earth %", grup: "Damage to Element", aliases: ["dte bumi"], patterns: ["% stronger against Earth"] },
+  { key: "dte wind", label: "DTE Wind %", grup: "Damage to Element", aliases: ["dte angin"], patterns: ["% stronger against Wind"] },
+  { key: "dte light", label: "DTE Light %", grup: "Damage to Element", aliases: ["dte cahaya"], patterns: ["% stronger against Light"] },
+  { key: "dte dark", label: "DTE Dark %", grup: "Damage to Element", aliases: ["dte gelap"], patterns: ["% stronger against Dark"] },
+  // --- pertahanan ---
+  { key: "def", label: "DEF", grup: "Pertahanan", aliases: ["base def"], patterns: ["DEF %", "DEF", "Base DEF"] },
+  { key: "mdef", label: "MDEF", grup: "Pertahanan", aliases: [], patterns: ["MDEF %", "MDEF"] },
+  { key: "pres", label: "Physical Resistance %", grup: "Pertahanan", aliases: ["physical resistance"], patterns: ["Physical Resistance %"] },
+  { key: "mres", label: "Magic Resistance %", grup: "Pertahanan", aliases: ["magic resistance"], patterns: ["Magic Resistance %"] },
+  { key: "ailment", label: "Ailment Resistance %", grup: "Pertahanan", aliases: ["ailment resistance"], patterns: ["Ailment Resistance %"] },
+  { key: "guard", label: "Guard Power %", grup: "Pertahanan", aliases: ["guard power"], patterns: ["Guard Power %"] },
+  { key: "evasion", label: "Evasion Recharge %", grup: "Pertahanan", aliases: ["evasion recharge"], patterns: ["Evasion Recharge %"] },
+  { key: "dodge", label: "Dodge", grup: "Pertahanan", aliases: ["flee"], patterns: ["Dodge %", "Dodge"] },
+  // --- HP/MP & utilitas ---
+  { key: "hp", label: "MaxHP", grup: "HP/MP & Utilitas", aliases: ["maxhp", "max hp"], patterns: ["MaxHP %", "MaxHP", "HP %", "HP"] },
+  { key: "mp", label: "MaxMP", grup: "HP/MP & Utilitas", aliases: ["maxmp", "max mp"], patterns: ["MaxMP %", "MaxMP", "MP"] },
+  { key: "ampr", label: "Attack MP Recovery", grup: "HP/MP & Utilitas", aliases: ["attack mp recovery", "mp recovery"], patterns: ["Attack MP Recovery"] },
+  { key: "aspd", label: "ASPD", grup: "HP/MP & Utilitas", aliases: ["attack speed"], patterns: ["ASPD %", "ASPD"] },
+  { key: "cspd", label: "CSPD", grup: "HP/MP & Utilitas", aliases: ["cast speed"], patterns: ["CSPD %", "CSPD"] },
+  { key: "motion", label: "Motion Speed %", grup: "HP/MP & Utilitas", aliases: ["motion speed"], patterns: ["Motion Speed %"] },
+  { key: "aggro", label: "Aggro %", grup: "HP/MP & Utilitas", aliases: [], patterns: ["Aggro %"] },
+  { key: "drop", label: "Drop Rate %", grup: "HP/MP & Utilitas", aliases: ["drop rate"], patterns: ["Drop Rate %"] },
+  { key: "exp", label: "EXP Gain %", grup: "HP/MP & Utilitas", aliases: ["exp gain"], patterns: ["EXP Gain %"] },
+  // --- stat dasar ---
+  { key: "str", label: "STR", grup: "Stat Dasar", aliases: [], patterns: ["STR %", "STR"] },
+  { key: "int", label: "INT", grup: "Stat Dasar", aliases: [], patterns: ["INT %", "INT"] },
+  { key: "vit", label: "VIT", grup: "Stat Dasar", aliases: [], patterns: ["VIT %", "VIT"] },
+  { key: "agi", label: "AGI", grup: "Stat Dasar", aliases: [], patterns: ["AGI %", "AGI"] },
+  { key: "dex", label: "DEX", grup: "Stat Dasar", aliases: [], patterns: ["DEX %", "DEX"] },
+];
 
-// const buildWordBoundaryRegex = (pattern) => {
-//   const normalized = normalizeText(pattern);
-//   const escaped = normalized.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-//   return new RegExp(`(?<![a-z])${escaped}(?![a-z])`, "i");
-// };
+const CATEGORY_FLAGS = {
+  "--add": "Additional",
+  "--ohs": "1 Handed Sword",
+  "--ths": "2 Handed Sword",
+  "--bow": "Bow",
+  "--bwg": "Bowgun",
+  "--hb": "Halberd",
+  "--staff": "Staff",
+  "--md": "Magic Device",
+  "--knuck": "Knuckles",
+  "--katana": "Katana",
+  "--dagger": "Dagger",
+  "--arrow": "Arrow",
+  "--shield": "Shield",
+  "--armor": "Armor",
+  "--ring": "Special",
+  "--usable": "Usable",
+};
 
-// const PATTERN_REGEX_CACHE = new Map();
+const normalize = (text = "") =>
+  String(text).toLowerCase().replace(/\s+/g, " ").trim();
 
-// const getPatternRegex = (pattern) => {
-//   if (PATTERN_REGEX_CACHE.has(pattern)) {
-//     return PATTERN_REGEX_CACHE.get(pattern);
-//   }
-//   const regex = buildWordBoundaryRegex(pattern);
-//   PATTERN_REGEX_CACHE.set(pattern, regex);
-//   return regex;
-// };
+const ALIAS_MAP = new Map();
+for (const stat of STATS) {
+  ALIAS_MAP.set(normalize(stat.key), stat);
+  for (const alias of stat.aliases) ALIAS_MAP.set(normalize(alias), stat);
+}
 
-// const resolveStatEntry = (keyword) => {
-//   const normalized = normalizeText(keyword);
+function resolveStat(keyword) {
+  return ALIAS_MAP.get(normalize(keyword)) ?? null;
+}
 
-//   for (const stat of STAT_PATTERNS) {
-//     if (!Array.isArray(stat.aliases)) continue;
+/**
+ * Urai satu baris Effects menjadi { nama, nilai, teks }.
+ * Menerima "Critical Rate +20", "Critical Rate %: 5", "Base DEF: 96",
+ * "% stronger against Fire +15", dan baris tanpa nilai ("Fire Element").
+ */
+function parseEffectLine(line) {
+  const teks = String(line || "").trim();
+  if (!teks) return null;
+  const match = teks.match(/^(.*?)[\s:]*([+-]?\d+(?:[.,]\d+)?)\s*%?$/);
+  if (match && match[1].trim()) {
+    return {
+      nama: normalize(match[1].replace(/:$/, "")),
+      nilai: Number(match[2].replace(",", ".")),
+      teks,
+    };
+  }
+  return { nama: normalize(teks), nilai: null, teks };
+}
 
-//     const matched = stat.aliases.some((alias) => {
-//       if (!alias) return false;
-//       const normalizedAlias = normalizeText(alias);
-//       if (stat.exact) {
-//         return normalized === normalizedAlias;
-//       }
-//       return (
-//         normalized.includes(normalizedAlias) ||
-//         normalizedAlias.includes(normalized)
-//       );
-//     });
+function parseEffects(effects) {
+  return String(effects || "")
+    .split(/[\n;|]+/)
+    .map(parseEffectLine)
+    .filter(Boolean);
+}
 
-//     if (matched) return stat;
-//   }
+/** Nilai stat terbesar pada item untuk stat terpilih, atau null bila tidak ada. */
+function extractStat(item, stat) {
+  const wanted = new Set(stat.patterns.map(normalize));
+  let best = null;
+  for (const effect of parseEffects(item.Effects)) {
+    if (!wanted.has(effect.nama)) continue;
+    if (!best || (effect.nilai ?? -Infinity) > (best.nilai ?? -Infinity)) {
+      best = effect;
+    }
+  }
+  return best;
+}
 
-//   return null;
-// };
+function compareValue(actual, operator, target) {
+  if (actual === null || actual === undefined) return false;
+  switch (operator) {
+    case ">": return actual > target;
+    case "<": return actual < target;
+    case ">=": return actual >= target;
+    case "<=": return actual <= target;
+    case "=": return actual === target;
+    default: return true;
+  }
+}
 
-// const parseCompareQuery = (query) => {
-//   const operators = [">=", "<=", ">", "<", "="];
+/** Saring + urutkan item (nilai stat terbesar dulu). Murni, mudah diuji. */
+function filterItems(items, stat, operator = null, target = null) {
+  const hasil = [];
+  for (const item of items || []) {
+    const effect = extractStat(item, stat);
+    if (!effect) continue;
+    if (operator && !compareValue(effect.nilai, operator, target)) continue;
+    hasil.push({ item, effect });
+  }
+  hasil.sort((a, b) => (b.effect.nilai ?? -Infinity) - (a.effect.nilai ?? -Infinity));
+  return hasil;
+}
 
-//   for (const op of operators) {
-//     const escaped = op.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-//     const regex = new RegExp(
-//       `^(.+?)\\s*${escaped}\\s*(-?\\d+(?:\\.\\d+)?)$`,
-//       "i",
-//     );
-//     const match = query.trim().match(regex);
+/**
+ * Urai query pengguna: "cr", "cr 20", "cr>=20", "critical rate > 20",
+ * "dte fire 15", boleh diikuti flag kategori "--add" di mana saja.
+ */
+function parseQuery(raw) {
+  let query = String(raw || "").trim();
+  let category = null;
+  for (const [flag, value] of Object.entries(CATEGORY_FLAGS)) {
+    const regex = new RegExp(`(^|\\s)${flag}(?=\\s|$)`, "i");
+    if (regex.test(query)) {
+      category = value;
+      query = query.replace(regex, " ").replace(/\s+/g, " ").trim();
+      break;
+    }
+  }
+  if (!query) return { stat: null, operator: null, target: null, category, query };
 
-//     if (!match) continue;
+  const withOperator = query.match(/^(.+?)\s*(>=|<=|>|<|=)\s*(-?\d+(?:[.,]\d+)?)$/);
+  if (withOperator) {
+    const stat = resolveStat(withOperator[1]);
+    if (stat) {
+      return {
+        stat,
+        operator: withOperator[2],
+        target: Number(withOperator[3].replace(",", ".")),
+        category,
+        query,
+      };
+    }
+  }
 
-//     const statName = match[1].trim().replace(/\s+/g, " ");
-//     const compareValue = Number(match[2]);
+  const whole = resolveStat(query);
+  if (whole) return { stat: whole, operator: null, target: null, category, query };
 
-//     if (!statName || Number.isNaN(compareValue)) return null;
+  const withMinimum = query.match(/^(.+?)\s+(-?\d+(?:[.,]\d+)?)$/);
+  if (withMinimum) {
+    const stat = resolveStat(withMinimum[1]);
+    if (stat) {
+      return {
+        stat,
+        operator: ">=",
+        target: Number(withMinimum[2].replace(",", ".")),
+        category,
+        query,
+      };
+    }
+  }
 
-//     return { operator: op, statName, compareValue };
-//   }
+  return { stat: null, operator: null, target: null, category, query };
+}
 
-//   return null;
-// };
+// ---------- ambil data dari Supabase (per halaman + cache singkat) ----------
+const cache = new Map();
 
-// const formatStats = (stats = "") =>
-//   stats
-//     .split("|")
-//     .map((s) => s.trim())
-//     .filter((s) => s && !/^amount$/i.test(s))
-//     .join("\n");
+async function fetchItems(stat, category) {
+  const kunci = `${stat.key}|${category || ""}`;
+  const cached = cache.get(kunci);
+  if (cached && Date.now() - cached.waktu < CACHE_MS) return cached.data;
 
-// const extractStatValue = (effects, statEntry) => {
-//   if (!effects || !statEntry) return null;
+  // Kata kunci ilike memakai potongan nama stat terpanjang agar hasil
+  // kasarnya sempit; penyaringan persisnya dilakukan filterItems().
+  const keywords = [...new Set(stat.patterns.map((p) => p.replace(/ %$/, "")))];
+  const orFilter = keywords
+    .map((k) => `Effects.ilike.%${k.replace(/[%(),]/g, "")}%`)
+    .join(",");
 
-//   const stats = effects
-//     .split("|")
-//     .map((s) => s.trim())
-//     .filter(Boolean);
+  const semua = [];
+  for (let from = 0; from < MAKS_BARIS_DB; from += UKURAN_HALAMAN_DB) {
+    let db = supa
+      .from("item_v2")
+      .select("ItemName, Category, Process, Duration, Effects, ObtainedFrom")
+      .or(orFilter);
+    if (category) db = db.eq("Category", category);
+    const { data, error } = await db.range(from, from + UKURAN_HALAMAN_DB - 1);
+    if (error) throw error;
+    if (!data?.length) break;
+    semua.push(...data);
+    if (data.length < UKURAN_HALAMAN_DB) break;
+  }
 
-//   for (const stat of stats) {
-//     const normalizedStat = normalizeText(stat);
-//     const matched = statEntry.patterns.some((pattern) =>
-//       getPatternRegex(pattern).test(normalizedStat),
-//     );
+  cache.set(kunci, { waktu: Date.now(), data: semua });
+  return semua;
+}
 
-//     if (!matched) continue;
+// ---------- kirim tombol + fallback teks ----------
+async function kirimPilihan(conn, m, { text, judulTombol, sections }) {
+  try {
+    return await conn.sendButton(m.chat, {
+      text,
+      footer: config.OwnerName,
+      buttons: [
+        {
+          name: "single_select",
+          buttonParamsJson: JSON.stringify({ title: judulTombol, sections }),
+        },
+      ],
+      bottom_sheet: true,
+      bottom_name: "Filter Stat Item",
+    });
+  } catch (err) {
+    logWarn("itemfilter:tombol", "Tombol list gagal dikirim, memakai fallback teks.", { err });
+    const daftar = sections
+      .flatMap((s) => s.rows)
+      .map((r, i) => `${i + 1}. ${r.title}${r.description ? ` — ${r.description}` : ""}\n   Ketik: ${r.id}`)
+      .join("\n");
+    return sendText(
+      conn,
+      m.chat,
+      `${text}\n\n(Tombol tidak bisa ditampilkan, pilih dengan mengetik perintahnya ya)\n\n${daftar}`,
+      m,
+    );
+  }
+}
 
-//     const numberMatch = stat.match(/([+-]?\d+(?:\.\d+)?)/);
-//     if (!numberMatch) continue;
+function menuStat(conn, m) {
+  const grups = [...new Set(STATS.map((s) => s.grup))];
+  const sections = grups.map((grup) => ({
+    title: grup,
+    rows: STATS.filter((s) => s.grup === grup).map((s) => ({
+      title: s.label,
+      description: `Item dengan ${s.label} terbesar — .itemfilter ${s.key}`,
+      id: `.itemfilter ${s.key}`,
+    })),
+  }));
+  const text = [
+    "*Filter Item Berdasarkan Stat*",
+    "Pilih stat di tombol bawah, nanti itemnya diurutkan dari nilai terbesar.",
+    "",
+    "Bisa juga diketik langsung dengan nilai minimum, contoh:",
+    "• .itemfilter cr 20 — Critical Rate minimal 20",
+    "• .itemfilter cd>=10 --add — Critical Damage ≥ 10 di Additional",
+    "• .itemfilter dte fire 15 — DTE Fire minimal 15",
+    "• .itemfilter atk% 10 --ohs — ATK % minimal 10 di 1 Handed Sword",
+    "",
+    "Flag kategori: --ohs --ths --bow --bwg --hb --staff --md --knuck --katana --dagger --arrow --shield --armor --add --ring --usable",
+  ].join("\n");
+  return kirimPilihan(conn, m, { text, judulTombol: "Pilih Stat", sections });
+}
 
-//     return Number(numberMatch[1]);
-//   }
+const handler = async (m, { conn }) => {
+  try {
+    const raw = String(m.text || "").replace(/^\S+\s*/, "").trim();
+    if (!raw) return menuStat(conn, m);
 
-//   return null;
-// };
+    const { stat, operator, target, category, query } = parseQuery(raw);
+    if (!stat) {
+      return sendText(
+        conn,
+        m.chat,
+        `Stat "${query}" tidak dikenali.\n` +
+          "Contoh stat: atk, matk, cr, cd, hp, mp, ampr, aspd, cspd, pp, mpierce, " +
+          "srd, lrd, unsheathe, stability, pres, mres, str, int, vit, agi, dex, " +
+          "dte fire, dte dark, dan lainnya.\n" +
+          "Ketik .itemfilter untuk memilih lewat tombol.",
+        m,
+      );
+    }
 
-// const getMatchedStat = (effects, statEntry) => {
-//   if (!effects || !statEntry) return "Stat tidak ditemukan";
+    const items = await fetchItems(stat, category);
+    const hasil = filterItems(items, stat, operator, target);
 
-//   const found = effects
-//     .split("|")
-//     .map((s) => s.trim())
-//     .find((stat) => {
-//       const normalizedStat = normalizeText(stat);
-//       return statEntry.patterns.some((pattern) =>
-//         getPatternRegex(pattern).test(normalizedStat),
-//       );
-//     });
+    const labelQuery =
+      `${stat.label}${operator ? ` ${operator} ${target}` : ""}` +
+      (category ? ` (${category})` : "");
 
-//   return found ?? "Stat tidak ditemukan";
-// };
+    if (!hasil.length) {
+      return sendText(
+        conn,
+        m.chat,
+        `Tidak ada item yang cocok untuk filter ${labelQuery}.\n` +
+          "Coba turunkan nilai minimumnya atau ganti kategori.",
+        m,
+      );
+    }
 
-// const compareValue = (actual, operator, target) => {
-//   switch (operator) {
-//     case ">":
-//       return actual > target;
-//     case "<":
-//       return actual < target;
-//     case ">=":
-//       return actual >= target;
-//     case "<=":
-//       return actual <= target;
-//     case "=":
-//       return actual === target;
-//     default:
-//       return false;
-//   }
-// };
+    const tampil = hasil.slice(0, MAX_TAMPIL);
+    const text =
+      `Ditemukan *${hasil.length}* item untuk *${labelQuery}*, ` +
+      `diurutkan dari nilai terbesar` +
+      (hasil.length > MAX_TAMPIL ? ` (ditampilkan ${MAX_TAMPIL} teratas)` : "") +
+      ".\nPilih item untuk melihat detailnya:";
 
-// const formatItem = (item) =>
-//   `*${item.ItemName}*
-// ${item.Category || "-"}
+    return kirimPilihan(conn, m, {
+      text,
+      judulTombol: "Pilih Item",
+      sections: [
+        {
+          title: labelQuery.slice(0, 60),
+          rows: tampil.map(({ item, effect }) => ({
+            title: String(item.ItemName).slice(0, 60),
+            description: `${effect.teks} • ${item.Category || "-"}`.slice(0, 72),
+            id: `.item ${item.ItemName}`,
+          })),
+        },
+      ],
+    });
+  } catch (err) {
+    logError("itemfilter", "Gagal menjalankan filter stat item.", { err });
+    return sendText(conn, m.chat, userErrorMessage("itemfilter"), m);
+  }
+};
 
-// ${formatStats(item.Effects)}
+handler.command = "itemfilter";
+handler.alias = ["filteritem", "statitem"];
+handler.category = "Menu Toram";
+handler.submenu = "Toram";
 
-// proses:
-// - ${item.Process || "-"}
-// - ${item.Duration || "-"}
-// - ${item.ObtainedFrom || "-"}`.trim();
+export default handler;
 
-// const handler = async (m, { conn }) => {
-//   try {
-//     const text = m.text ?? "";
-//     let query = text.replace(/^\.itemfilter\s*/i, "").trim();
-
-//     if (!query) {
-//       return sendText(
-//         conn,
-//         m.chat,
-//         `Contoh:
-// .itemfilter atk
-// .itemfilter atk>10 --ohs
-// .itemfilter cr>=30
-// .itemfilter cd<=20 --add
-// .itemfilter ampr>20
-// .itemfilter srd>=10
-// .itemfilter watk>300
-
-// Category:
-// --ohs
-// --bwg
-// --hb
-// --ths
-// --staff
-// --knuck
-// --bow
-// --dagger
-// --arrow
-// --add
-// --ring`,
-//         m,
-//       );
-//     }
-
-//     let categoryFilter = null;
-//     const lowerQuery = query.toLowerCase();
-
-//     for (const [flag, category] of Object.entries(CATEGORY_FLAGS)) {
-//       if (lowerQuery.includes(flag)) {
-//         categoryFilter = category;
-//         query = query.replaceAll(flag, "").trim();
-//         break;
-//       }
-//     }
-
-//     const parsedCompare = parseCompareQuery(query);
-//     const operator = parsedCompare?.operator ?? null;
-//     const statName = parsedCompare?.statName ?? null;
-//     const targetValue = parsedCompare?.compareValue ?? null;
-
-//     const statEntry = statName ? resolveStatEntry(statName) : null;
-
-//     let db = supa
-//       .from("item_v2")
-//       .select("ItemName, Category, Process, Duration, Effects, ObtainedFrom");
-
-//     if (statEntry) {
-//       db = db.or(
-//         statEntry.patterns.map((p) => `Effects.ilike.%${p}%`).join(","),
-//       );
-//     } else if (operator && statName) {
-//       db = db.ilike("Effects", `%${statName}%`);
-//     } else {
-//       db = db.ilike("Effects", `%${query}%`);
-//     }
-
-//     if (categoryFilter) {
-//       db = db.eq("Category", categoryFilter);
-//     }
-
-//     const { data, error } = await db;
-
-//     if (error) {
-//       console.error("ERR ITEM FILTER DB:", error.message);
-//       return sendText(conn, m.chat, "terjadi kesalahan saat mengambil data", m);
-//     }
-
-//     if (!data?.length) {
-//       return sendText(
-//         conn,
-//         m.chat,
-//         "item dengan stat tersebut tidak ditemukan",
-//         m,
-//       );
-//     }
-
-//     let filteredData = data;
-
-//     if (operator && targetValue !== null) {
-//       filteredData = data.filter((item) => {
-//         const value = extractStatValue(item.Effects, statEntry);
-//         if (value === null) return false;
-//         return compareValue(value, operator, targetValue);
-//       });
-//     } else if (statEntry) {
-//       filteredData = data.filter((item) => {
-//         const stats =
-//           item.Effects?.split("|")
-//             .map((s) => s.trim())
-//             .filter(Boolean) ?? [];
-//         return stats.some((stat) => {
-//           const normalized = normalizeText(stat);
-//           return statEntry.patterns.some((p) =>
-//             getPatternRegex(p).test(normalized),
-//           );
-//         });
-//       });
-//     }
-
-//     if (!filteredData.length) {
-//       return sendText(
-//         conn,
-//         m.chat,
-//         "tidak ada item yang cocok dengan filter tersebut",
-//         m,
-//       );
-//     }
-
-//     if (filteredData.length === 1) {
-//       return sendFancyText(conn, m.chat, formatItem(filteredData[0]), m);
-//     }
-
-//     const displayQuery = parsedCompare
-//       ? `${statName} ${operator} ${targetValue}`
-//       : query;
-
-//     return await conn.sendButton(m.chat, {
-//       text: `Ditemukan *${filteredData.length}* item untuk query _${displayQuery}_${
-//         categoryFilter ? ` (${categoryFilter})` : ""
-//       }
-
-// Pilih salah satu item:`,
-
-//       footer: config.OwnerName,
-
-//       buttons: [
-//         buildSelectButton(
-//           "Filter Item",
-//           "Silahkan pilih item",
-//           filteredData.map((item) => {
-//             const statText = statEntry
-//               ? getMatchedStat(item.Effects, statEntry)
-//               : (formatStats(item.Effects).split("\n")[0] ?? "Tidak ada stat");
-
-//             return {
-//               title: item.ItemName,
-//               description: statText.slice(0, 72),
-//               id: `.item ${item.ItemName}`,
-//             };
-//           }),
-//         ),
-//       ],
-
-//       bottom_sheet: true,
-//       bottom_name: "Menu Item",
-//     });
-//   } catch (err) {
-//     console.error("ERR ITEM FILTER:", err);
-//     await sendText(conn, m.chat, "terjadi error tidak terduga", m);
-//   }
-// };
-
-// handler.command = "itemfilter";
-// handler.category = "Menu Toram";
-
-// export default handler;
+// Diekspor untuk pengujian logika tanpa database/WhatsApp.
+export const __test = { STATS, resolveStat, parseQuery, parseEffects, filterItems };
