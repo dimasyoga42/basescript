@@ -33,6 +33,23 @@
   turun bila hasil melewati batas ukuran WhatsApp (bawaan 50 MB, atur lewat
   env `DL_MAX_MB`; batas waktu env `DL_TIMEOUT_MS`). Hanya media publik yang
   bisa diunduh — akun privat/butuh login akan ditolak dengan pesan jelas.
+- **Skill Simulator Coryn Club** `.skillsim` (alias `.skillbuild`, `.simskill`):
+  scraping halaman HTML publik coryn.club (tanpa API publik, tanpa login).
+  Semua langkah pakai tombol/list interaktif WhatsApp (ada fallback teks bila
+  tombol tidak didukung):
+  - `.skillsim` — menu utama.
+  - `.skillsim buat` — buat build sendiri: pilih skill tree → pilih skill
+    satu-satu → efek skill ditampilkan (Type/MP/Range/Description/bonus
+    senjata dari `skill.php`) → pilih level 1–10 (prasyarat otomatis Lv5
+    seperti simulator) → tambah skill lagi atau **RUN** untuk ringkasan akhir
+    (total SP + skill per tree + link simulator).
+  - `.skillsim <kata kunci>` — cari build publik, mis. `.skillsim mage farmer`.
+  - `.skillsim publik` — build publik terbaru.
+  - `.skillsim build <code|url>` — ringkasan build publik; ketuk skill di
+    dalamnya untuk melihat efeknya.
+  - `.skillsim run <code>` — hasil akhir build publik (semua skill + level).
+  Scraping sopan: user-agent jelas, timeout 20 detik, cache singkat di memori,
+  hasil dibatasi 10 build per pencarian.
 
 ## Persyaratan
 
