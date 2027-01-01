@@ -69,6 +69,14 @@
   - `.combosim run <code>` — ringkasan akhir combo build publik.
   Scraping sopan: user-agent jelas, timeout 20 detik, cache singkat di memori,
   hasil dibatasi 10 build per pencarian.
+- **Dye Senjata Toram** `.dye` / `.dye <YYYYMM>` (mis. `.dye 202702`):
+  prakiraan warna dye per boss dari Tanaka (tanaka0.work, Colored Weapons
+  Future Forecast) dikirim sebagai **gambar** tabel mirip tampilan webnya —
+  nama boss + level, kotak warna sesuai warna persis di situs, dan kode
+  warna A/B/C (daftar panjang dibagi beberapa gambar). Sumber dicantumkan
+  di gambar dan caption sesuai aturan situs Tanaka. Data di-scrape dari
+  HTML publiknya (cache 30 menit, timeout 20 detik); bila situs tidak bisa
+  diakses, bot mengirim versi teks dari server cadangan.
 
 ## Persyaratan
 
