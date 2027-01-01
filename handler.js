@@ -69,7 +69,34 @@ export async function runCommand(conn, m, plugins) {
   const body = extractBody(m);
 
   if (!body) return;
-  if (!body.startsWith(prefix)) return;
+  if (!body.startsWith(prefix)) {
+    // Pesan teks biasa hanya diteruskan ke plugin yang memang sedang
+    // menunggu balasan (mis. sesi ketik nilai .itemfilter) dan menyatakan
+    // pesan ini untuknya lewat onTextWants; obrolan lain tidak diganggu.
+    for (const name in plugins) {
+      const plugin = plugins[name];
+      if (typeof plugin !== "function" || typeof plugin.onText !== "function") continue;
+      let wants = false;
+      try {
+        wants = typeof plugin.onTextWants === "function" && plugin.onTextWants(m, body);
+      } catch (err) {
+        logWarn("handler:teks", `Plugin "${pluginLabel(name)}" gagal memeriksa pesan teks biasa, pesan diabaikan untuk plugin ini.`, { err });
+      }
+      if (!wants) continue;
+      if (isMuted(m)) return;
+      if (await isBan(conn, m)) return;
+      try {
+        if (await plugin.onText(conn, m, body)) return;
+      } catch (err) {
+        logError("handler:teks", `Plugin "${pluginLabel(name)}" gagal menangani balasan teks biasa.`, {
+          err,
+          context: { pengirim: maskJid(m.sender), chat: maskJid(m.chat) },
+        });
+      }
+      return;
+    }
+    return;
+  }
   //if (!m.chat?.endsWith("@g.us")) return;
   if (isMuted(m)) return;
   if (await isBan(conn, m)) return;
@@ -79,6 +106,19 @@ export async function runCommand(conn, m, plugins) {
   const [rawCommand, ...args] = input.split(/\s+/);
   const command = rawCommand.toLowerCase();
   const text = args.join(" ");
+
+  // Beri tahu plugin yang punya sesi menunggu balasan bahwa pengguna
+  // menjalankan command (mis. .itemfilter membatalkan sesi nilainya
+  // bila command-nya bukan itemfilter), agar sesi tidak mengganggu.
+  for (const name in plugins) {
+    const plugin = plugins[name];
+    if (typeof plugin !== "function" || typeof plugin.onCommandStart !== "function") continue;
+    try {
+      plugin.onCommandStart(m, command);
+    } catch (err) {
+      logWarn("handler:teks", `Plugin "${pluginLabel(name)}" gagal menangani awal perintah "${prefix}${command}", perintah tetap dilanjutkan.`, { err });
+    }
+  }
 
   // // 🔥 command whitelist (tidak butuh VIP)
   // const noVipCmd = ["cekvip", "setvip", "menu", "lv", "lvl", "xtall", "regist"];

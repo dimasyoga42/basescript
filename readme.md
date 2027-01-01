@@ -80,10 +80,17 @@
 - **Filter Stat Item Toram** `.itemfilter` (alias `.filteritem`, `.statitem`):
   mencari item berdasarkan stat dari tabel `item_v2`, hasil diurutkan dari
   nilai stat terbesar (30 teratas), ketuk item untuk detailnya (`.item`).
-  - `.itemfilter` — menu tombol pilih stat (Serangan, Damage to Element,
-    Pertahanan, HP/MP & Utilitas, Stat Dasar).
-  - `.itemfilter cr 20` — Critical Rate minimal 20; operator juga bisa:
-    `.itemfilter cd>=10`, `.itemfilter critical rate > 25`.
+  - `.itemfilter` — alur tombol: pilih grup stat (Serangan, Damage to
+    Element, Pertahanan, HP/MP & Utilitas, Stat Dasar), lalu statnya;
+    stat yang punya versi persen dan flat (mis. ATK % vs ATK flat,
+    Critical Rate % vs Critical Rate flat) dipilih dulu lewat tombol,
+    terakhir pengguna mengetik sendiri nilai minimumnya (angka saja,
+    mis. `20`, boleh `20%`/`20,5`; ketik `batal` untuk membatalkan,
+    sesi per chat+pengirim berlaku 2 menit dan perintah lain tetap jalan).
+  - `.itemfilter cr 20` — jalan pintas ketik langsung, Critical Rate
+    minimal 20; operator juga bisa: `.itemfilter cd>=10`,
+    `.itemfilter critical rate > 25`, `.itemfilter cr flat 20` (flat saja),
+    `.itemfilter cr% 20` (persen saja).
   - `.itemfilter dte fire 15` — % stronger against Fire minimal 15
     (dte neutral/fire/water/earth/wind/light/dark).
   - Flag kategori bisa ditambah, mis. `.itemfilter atk% 10 --ohs`
@@ -92,7 +99,8 @@
   Alias stat: atk, matk, watk, cr, cd, pp, mpierce, srd, lrd, unsheathe,
   anticipate, accuracy, stability, def, mdef, pres, mres, ailment, guard,
   evasion, dodge, hp, mp, ampr, aspd, cspd, motion, aggro, drop, exp,
-  str, int, vit, agi, dex (tambah `%` untuk versi persen saja, mis. `cr%`).
+  str, int, vit, agi, dex (tambah `%` untuk versi persen saja, mis. `cr%`;
+  tambah `flat` untuk versi flat saja, mis. `cr flat`).
   - `.itemfilter help` (juga `bantuan`/`cara`, atau alias `.filterhelp`) —
     bantuan cara pakai + daftar lengkap kata stat yang bisa dituliskan per
     grup (Serangan, Damage to Element, Pertahanan, HP/MP & Utilitas, Stat

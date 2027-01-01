@@ -5,7 +5,9 @@
 //   - Kolom Effects formatnya per baris (newline), bukan titik koma lagi;
 //     parsing tetap menerima pemisah lama (";", "|") dan format nilai
 //     "Nama Stat +20" maupun "Nama Stat: 20".
-//   - Pengguna memilih stat lewat tombol list, atau mengetik langsung.
+//   - Pengguna memilih stat lewat tombol list (grup -> stat ->
+//     persen/flat bila stat punya dua varian), lalu mengetik sendiri
+//     nilai minimumnya; atau mengetik langsung sebagai jalan pintas.
 //   - Bisa nilai minimum/operator: .itemfilter cr 20, .itemfilter cr>=20
 //   - Hasil diurutkan nilai stat terbesar, dibatasi 30 item teratas,
 //     ketuk item untuk detailnya (lanjut ke command .item).
@@ -14,7 +16,8 @@
 //     (ilike saja tidak cukup: "ATK" ikut mengenai "MATK"/"Base ATK").
 //
 // Pakai:
-//   .itemfilter                 -> menu tombol pilih stat
+//   .itemfilter                 -> tombol grup -> stat -> persen/flat,
+//                                  lalu ketik nilai minimumnya (mis. 20)
 //   .itemfilter cr              -> item dengan Critical Rate, terbesar dulu
 //   .itemfilter cr 20           -> Critical Rate minimal 20
 //   .itemfilter cd>=10 --add    -> Critical Damage >= 10, kategori Additional
@@ -109,10 +112,74 @@ const CATEGORY_FLAGS = {
 const normalize = (text = "") =>
   String(text).toLowerCase().replace(/\s+/g, " ").trim();
 
+/**
+ * Varian persen/flat sebuah stat, diturunkan dari patterns-nya:
+ * pola berakhiran " %" adalah varian persen, sisanya varian flat.
+ * Stat yang hanya punya satu jenis pola hanya punya satu varian.
+ * Contoh: cr -> [Critical Rate %, Critical Rate flat];
+ * pp -> [Physical Pierce %]; ampr -> [Attack MP Recovery flat].
+ */
+function variantsOf(stat) {
+  const persen = stat.patterns.filter((p) => p.endsWith(" %"));
+  const flat = stat.patterns.filter((p) => !p.endsWith(" %"));
+  const labelDasar = stat.label.replace(/ %$/, "");
+  const varian = [];
+  if (persen.length) {
+    varian.push({
+      jenis: "persen",
+      key: `${stat.key}:persen`,
+      label: `${labelDasar} %`,
+      grup: stat.grup,
+      aliases: [],
+      patterns: persen,
+    });
+  }
+  if (flat.length) {
+    varian.push({
+      jenis: "flat",
+      key: `${stat.key}:flat`,
+      label: `${labelDasar} flat`,
+      grup: stat.grup,
+      aliases: [],
+      patterns: flat,
+    });
+  }
+  return varian;
+}
+
+/** Varian gabungan persen + flat (perilaku lama kata tanpa %). */
+function variantSemua(stat) {
+  const labelDasar = stat.label.replace(/ %$/, "");
+  return {
+    jenis: "semua",
+    key: `${stat.key}:semua`,
+    label: `${labelDasar} (persen + flat)`,
+    grup: stat.grup,
+    aliases: [],
+    patterns: stat.patterns,
+  };
+}
+
 const ALIAS_MAP = new Map();
 for (const stat of STATS) {
   ALIAS_MAP.set(normalize(stat.key), stat);
   for (const alias of stat.aliases) ALIAS_MAP.set(normalize(alias), stat);
+}
+// Kata ketik untuk varian: "cr%" hanya persen, "cr flat" hanya flat
+// (juga untuk stat yang belum punya entri % sendiri, mis. hp%, str flat).
+for (const stat of STATS) {
+  if (stat.key.endsWith("%")) continue;
+  for (const varian of variantsOf(stat)) {
+    if (varian.jenis === "persen" && !ALIAS_MAP.has(normalize(`${stat.key}%`))) {
+      ALIAS_MAP.set(normalize(`${stat.key}%`), varian);
+    }
+    if (varian.jenis === "flat") {
+      for (const kata of [stat.key, ...stat.aliases]) {
+        const aliasFlat = normalize(`${kata} flat`);
+        if (!ALIAS_MAP.has(aliasFlat)) ALIAS_MAP.set(aliasFlat, varian);
+      }
+    }
+  }
 }
 
 function resolveStat(keyword) {
@@ -297,30 +364,158 @@ async function kirimPilihan(conn, m, { text, judulTombol, sections }) {
   }
 }
 
-function menuStat(conn, m) {
+/** Tombol tap langsung (quick_reply), fallback teks berisi perintahnya. */
+async function kirimTombolCepat(conn, m, text, tombol) {
+  try {
+    return await conn.sendButton(m.chat, {
+      text,
+      footer: config.OwnerName,
+      buttons: tombol.map((t) => ({
+        name: "quick_reply",
+        buttonParamsJson: JSON.stringify({ display_text: t.label, id: t.id }),
+      })),
+      bottom_sheet: true,
+      bottom_name: "Filter Stat Item",
+    });
+  } catch (err) {
+    logWarn("itemfilter:tombol", "Tombol cepat gagal dikirim, memakai fallback teks.", { err });
+    const daftar = tombol.map((t) => `• ${t.label}: ketik ${t.id}`).join("\n");
+    return sendText(conn, m.chat, `${text}\n\n(Tombol tidak bisa ditampilkan)\n${daftar}`, m);
+  }
+}
+
+// ---------- sesi menunggu ketikan nilai minimum ----------
+// Kunci per chat+pengirim agar sesi orang lain di grup tidak terganggu.
+// Balasan ber-prefix tidak pernah masuk ke sini (handler.js meneruskannya
+// sebagai command), dan command lain membatalkan sesi (onCommandStart).
+const SESI_MS = 2 * 60 * 1000;
+const sesiNilai = new Map();
+
+const kunciSesi = (m) => `${m.chat}|${m.sender || m.key?.participant || m.key?.remoteJid || ""}`;
+
+function ambilSesi(m) {
+  const sesi = sesiNilai.get(kunciSesi(m));
+  if (!sesi) return null;
+  if (Date.now() > sesi.kedaluwarsa) {
+    sesiNilai.delete(kunciSesi(m));
+    return null;
+  }
+  return sesi;
+}
+
+function hapusSesi(m) {
+  sesiNilai.delete(kunciSesi(m));
+}
+
+/** Nilai minimum yang diketik pengguna: "20", "20%", "20,5", ">=20". */
+function parseNilaiKetik(text) {
+  const match = String(text || "").trim().match(/^(?:>=)?\s*([+-]?\d+(?:[.,]\d+)?)\s*%?$/);
+  return match ? Number(match[1].replace(",", ".")) : null;
+}
+
+const KATA_GRUP = {
+  Serangan: "serangan",
+  "Damage to Element": "dte",
+  Pertahanan: "pertahanan",
+  "HP/MP & Utilitas": "utilitas",
+  "Stat Dasar": "dasar",
+};
+
+/** Langkah 1: tombol grup stat. */
+function menuGrup(conn, m) {
   const grups = [...new Set(STATS.map((s) => s.grup))];
-  const sections = grups.map((grup) => ({
-    title: grup,
-    rows: STATS.filter((s) => s.grup === grup).map((s) => ({
-      title: s.label,
-      description: `Item dengan ${s.label} terbesar — .itemfilter ${s.key}`,
-      id: `.itemfilter ${s.key}`,
-    })),
-  }));
   const text = [
     "*Filter Item Berdasarkan Stat*",
-    "Pilih stat di tombol bawah, nanti itemnya diurutkan dari nilai terbesar.",
+    "Pilih grup stat di tombol bawah, lalu pilih statnya. Kalau statnya punya versi persen dan flat, nanti dipilih juga lewat tombol. Terakhir kamu ketik sendiri nilai minimumnya, mis. 20.",
     "",
-    "Bisa juga diketik langsung dengan nilai minimum, contoh:",
+    "Jalan pintas ketik langsung juga bisa, contoh:",
     "• .itemfilter cr 20 — Critical Rate minimal 20",
     "• .itemfilter cd>=10 --add — Critical Damage ≥ 10 di Additional",
     "• .itemfilter dte fire 15 — DTE Fire minimal 15",
     "• .itemfilter atk% 10 --ohs — ATK % minimal 10 di 1 Handed Sword",
     "",
     "Bantuan lengkap + daftar kata stat: .itemfilter help",
-    "Flag kategori: --ohs --ths --bow --bwg --hb --staff --md --knuck --katana --dagger --arrow --shield --armor --add --ring --usable",
   ].join("\n");
-  return kirimPilihan(conn, m, { text, judulTombol: "Pilih Stat", sections });
+  return kirimPilihan(conn, m, {
+    text,
+    judulTombol: "Pilih Grup Stat",
+    sections: [
+      {
+        title: "Grup Stat",
+        rows: [
+          ...grups.map((grup) => ({
+            title: grup,
+            description: `${STATS.filter((s) => s.grup === grup && !s.key.endsWith("%")).length} stat — ketuk untuk memilih`,
+            id: `.itemfilter grup ${KATA_GRUP[grup]}`,
+          })),
+          {
+            title: "Bantuan cara pakai",
+            description: "Daftar kata stat yang bisa dituliskan",
+            id: ".itemfilter help",
+          },
+        ],
+      },
+    ],
+  });
+}
+
+/** Langkah 2: tombol stat dalam satu grup (varian % digabung ke stat dasarnya). */
+function menuStatGrup(conn, m, grup) {
+  const stats = STATS.filter((s) => s.grup === grup && !s.key.endsWith("%"));
+  const text = [
+    `*Stat grup ${grup}*`,
+    "Pilih stat di tombol bawah. Stat yang punya versi persen dan flat akan ditanya dulu mau yang mana, lalu kamu ketik nilai minimumnya.",
+  ].join("\n");
+  return kirimPilihan(conn, m, {
+    text,
+    judulTombol: "Pilih Stat",
+    sections: [
+      {
+        title: grup,
+        rows: [
+          ...stats.map((s) => {
+            const varian = variantsOf(s);
+            return {
+              title: s.label.replace(/ %$/, ""),
+              description:
+                varian.length > 1
+                  ? "Ada versi persen dan flat — dipilih berikutnya"
+                  : `Versi ${varian[0].jenis} saja — lalu ketik nilai minimum`,
+              id: `.itemfilter pilih ${s.key}`,
+            };
+          }),
+          {
+            title: "← Kembali ke grup",
+            description: "Pilih grup stat lain",
+            id: ".itemfilter",
+          },
+        ],
+      },
+    ],
+  });
+}
+
+/** Langkah terakhir alur tombol: minta pengguna mengetik nilai minimum. */
+function mintaNilai(conn, m, varian) {
+  const kunci = kunciSesi(m);
+  const sesi = { varian, kedaluwarsa: Date.now() + SESI_MS };
+  sesiNilai.set(kunci, sesi);
+  const timer = setTimeout(() => {
+    if (sesiNilai.get(kunci) === sesi) sesiNilai.delete(kunci);
+  }, SESI_MS);
+  timer.unref?.();
+  const text = [
+    `Stat dipilih: *${varian.label}*`,
+    "",
+    "Sekarang ketik nilai minimumnya, angka saja. Contoh: *20*",
+    "Boleh juga pakai persen/desimal, mis. 20% atau 20,5. Item diurutkan dari nilai terbesar.",
+    "",
+    "Ketik *batal* untuk membatalkan. Sesi ini berlaku 2 menit; perintah lain (diawali titik) tetap jalan seperti biasa.",
+  ].join("\n");
+  return kirimTombolCepat(conn, m, text, [
+    { label: "Semua nilai", id: `.itemfilter pilih ${varian.key.split(":")[0]} ${varian.jenis} semua` },
+    { label: "Batal", id: ".itemfilter batal" },
+  ]);
 }
 
 // ---------- bantuan cara pakai + daftar kata stat ----------
@@ -376,8 +571,13 @@ function teksBantuan() {
     "*Bantuan Filter Stat Item*",
     "Mencari item Toram berdasarkan stat, hasil diurutkan dari nilai terbesar (30 teratas), ketuk item untuk detailnya.",
     "",
-    "*Cara pakai*",
-    "• .itemfilter — menu tombol pilih stat",
+    "*Cara pakai pakai tombol*",
+    "• .itemfilter — tombol grup stat, lalu tombol statnya",
+    "• Kalau stat punya versi persen dan flat (mis. ATK % vs ATK flat, Critical Rate % vs Critical Rate flat), pilih dulu lewat tombol",
+    "• Terakhir bot minta kamu mengetik nilai minimumnya sendiri, angka saja mis. 20 (boleh 20% / 20,5), lalu hasil itemnya muncul sebagai tombol",
+    "• Ketik batal untuk membatalkan sesi nilai; sesi berlaku 2 menit dan perintah lain tetap jalan",
+    "",
+    "*Cara pakai ketik langsung (jalan pintas)*",
     "• .itemfilter <stat> — semua item dengan stat itu, terbesar dulu",
     "• .itemfilter <stat> <nilai> — nilai minimum (sama dengan >=)",
     "• .itemfilter <stat>>=<nilai> — operator juga bisa: >=, >, <=, <, =",
@@ -393,7 +593,7 @@ function teksBantuan() {
     "",
     "*Kata stat yang bisa dituliskan*",
     ...daftarStat,
-    "Catatan: kata tanpa % (atk, cr, cd, dst) mencari versi flat dan persen; kata dengan % (atk%, cr%, cd%, matk%) hanya versi persennya.",
+    "Catatan persen/flat: kata tanpa % (atk, cr, cd, dst) mencari versi flat dan persen sekaligus; kata dengan % (atk%, cr%, hp%, dst) hanya versi persennya; kata ditambah flat (cr flat, atk flat, str flat) hanya versi flatnya.",
     "",
     "*Flag kategori* (tulis di akhir perintah)",
     daftarFlag,
@@ -408,13 +608,6 @@ function menuBantuan(conn, m, argGrup = "") {
   const grup = GRUP_BANTUAN[normalize(argGrup)];
   if (grup) return sendText(conn, m.chat, teksBantuanGrup(grup), m);
   const grups = [...new Set(STATS.map((s) => s.grup))];
-  const kataGrup = {
-    Serangan: "serangan",
-    "Damage to Element": "dte",
-    Pertahanan: "pertahanan",
-    "HP/MP & Utilitas": "utilitas",
-    "Stat Dasar": "dasar",
-  };
   return kirimPilihan(conn, m, {
     text: teksBantuan(),
     judulTombol: "Bantuan per Grup",
@@ -424,24 +617,178 @@ function menuBantuan(conn, m, argGrup = "") {
         rows: grups.map((g) => ({
           title: g,
           description: `${STATS.filter((s) => s.grup === g).length} kata stat + contoh`,
-          id: `.itemfilter help ${kataGrup[g]}`,
+          id: `.itemfilter help ${KATA_GRUP[g]}`,
         })),
       },
     ],
   });
 }
 
+/** Jalankan pencarian dan kirim hasil sebagai tombol daftar item. */
+async function jalankanFilter(conn, m, stat, operator = null, target = null, category = null) {
+  const items = await fetchItems(stat, category);
+  const hasil = filterItems(items, stat, operator, target);
+  const labelQuery =
+    `${stat.label}${operator ? ` ${operator} ${target}` : ""}` +
+    (category ? ` (${category})` : "");
+
+  if (!hasil.length) {
+    return sendText(
+      conn,
+      m.chat,
+      `Tidak ada item yang cocok untuk filter ${labelQuery}.\n` +
+        "Coba turunkan nilai minimumnya atau ganti kategori. Ketik .itemfilter untuk memilih lagi lewat tombol.",
+      m,
+    );
+  }
+
+  const tampil = hasil.slice(0, MAX_TAMPIL);
+  const text =
+    `Ditemukan *${hasil.length}* item untuk *${labelQuery}*, ` +
+    `diurutkan dari nilai terbesar` +
+    (hasil.length > MAX_TAMPIL ? ` (ditampilkan ${MAX_TAMPIL} teratas)` : "") +
+    ".\nPilih item untuk melihat detailnya:";
+
+  return kirimPilihan(conn, m, {
+    text,
+    judulTombol: "Pilih Item",
+    sections: [
+      {
+        title: labelQuery.slice(0, 60),
+        rows: tampil.map(({ item, effect }) => ({
+          title: String(item.ItemName).slice(0, 60),
+          description: `${effect.teks} • ${item.Category || "-"}`.slice(0, 72),
+          id: `.item ${item.ItemName}`,
+        })),
+      },
+    ],
+  });
+}
+
+/**
+ * Alur tombol setelah stat dipilih:
+ *   .itemfilter pilih cr            -> tombol persen/flat/semua
+ *   .itemfilter pilih cr persen     -> minta ketik nilai minimum
+ *   .itemfilter pilih cr persen semua -> hasil tanpa nilai minimum
+ * Stat satu varian (pp, ampr, dte fire, ...) langsung minta nilai.
+ */
+async function pilihStat(conn, m, sisaRaw) {
+  const tokens = String(sisaRaw || "").trim().split(/\s+/).filter(Boolean);
+  let modeSemua = false;
+  let jenis = null;
+  if (normalize(tokens[tokens.length - 1]) === "semua") {
+    modeSemua = true;
+    tokens.pop();
+  }
+  if (["persen", "flat", "semua"].includes(normalize(tokens[tokens.length - 1]))) {
+    jenis = normalize(tokens.pop());
+  }
+  const stat = resolveStat(tokens.join(" "));
+  if (!stat || stat.key.includes(":")) {
+    return sendText(
+      conn,
+      m.chat,
+      "Statnya tidak dikenali. Ketik .itemfilter untuk memilih lewat tombol, atau .itemfilter help untuk daftar kata stat.",
+      m,
+    );
+  }
+  // Entri % (atk%, cr%, ...) diarahkan ke stat dasarnya.
+  const dasar = stat.key.endsWith("%")
+    ? STATS.find((s) => s.key === stat.key.slice(0, -1)) || stat
+    : stat;
+  const varian = variantsOf(dasar);
+
+  if (!jenis && varian.length > 1) {
+    hapusSesi(m);
+    const labelDasar = dasar.label.replace(/ %$/, "");
+    return kirimPilihan(conn, m, {
+      text: [
+        `Stat dipilih: *${labelDasar}*`,
+        "Mau versi persen atau flat? Pilih di tombol bawah, habis itu kamu ketik sendiri nilai minimumnya.",
+      ].join("\n"),
+      judulTombol: "Persen atau Flat",
+      sections: [
+        {
+          title: labelDasar,
+          rows: [
+            ...varian.map((v) => ({
+              title: v.label,
+              description:
+                v.jenis === "persen"
+                  ? `Hanya ${labelDasar} % — lalu ketik nilai minimum`
+                  : `Hanya ${labelDasar} flat — lalu ketik nilai minimum`,
+              id: `.itemfilter pilih ${dasar.key} ${v.jenis}`,
+            })),
+            {
+              title: `${labelDasar} persen + flat`,
+              description: "Keduanya sekaligus — lalu ketik nilai minimum",
+              id: `.itemfilter pilih ${dasar.key} semua`,
+            },
+          ],
+        },
+      ],
+    });
+  }
+
+  const terpilih =
+    jenis === "semua"
+      ? variantSemua(dasar)
+      : varian.find((v) => v.jenis === jenis) || varian[0];
+  if (jenis && jenis !== "semua" && !varian.some((v) => v.jenis === jenis)) {
+    return sendText(
+      conn,
+      m.chat,
+      `${dasar.label.replace(/ %$/, "")} hanya punya versi ${varian[0].jenis}, tidak ada versi ${jenis}. Ketik .itemfilter untuk memilih lagi.`,
+      m,
+    );
+  }
+  if (modeSemua) {
+    hapusSesi(m);
+    return jalankanFilter(conn, m, terpilih);
+  }
+  return mintaNilai(conn, m, terpilih);
+}
+
 const handler = async (m, { conn, command }) => {
   try {
     const raw = String(m.text || "").replace(/^\S+\s*/, "").trim();
     // .filterhelp langsung membuka bantuan; .itemfilter help/bantuan/cara juga.
-    if (normalize(command) === "filterhelp") return menuBantuan(conn, m, raw);
+    if (normalize(command) === "filterhelp") {
+      hapusSesi(m);
+      return menuBantuan(conn, m, raw);
+    }
     const [kataPertama, ...sisa] = raw.split(/\s+/);
-    if (KATA_BANTUAN.includes(normalize(kataPertama))) {
+    const kata = normalize(kataPertama);
+    if (KATA_BANTUAN.includes(kata)) {
+      hapusSesi(m);
       return menuBantuan(conn, m, sisa.join(" "));
     }
-    if (!raw) return menuStat(conn, m);
+    if (!raw) {
+      hapusSesi(m);
+      return menuGrup(conn, m);
+    }
+    if (kata === "grup") {
+      hapusSesi(m);
+      const grup = GRUP_BANTUAN[normalize(sisa.join(" "))];
+      if (!grup) return menuGrup(conn, m);
+      return menuStatGrup(conn, m, grup);
+    }
+    if (kata === "pilih") return pilihStat(conn, m, sisa.join(" "));
+    if (kata === "batal") {
+      const ada = Boolean(ambilSesi(m));
+      hapusSesi(m);
+      return sendText(
+        conn,
+        m.chat,
+        ada
+          ? "Oke, sesi filter stat dibatalkan. Ketik .itemfilter kalau mau memilih lagi."
+          : "Tidak ada sesi filter stat yang sedang berjalan. Ketik .itemfilter untuk mulai memilih stat.",
+        m,
+      );
+    }
 
+    // Jalan pintas ketik langsung, mis. .itemfilter cr 20.
+    hapusSesi(m);
     const { stat, operator, target, category, query } = parseQuery(raw);
     if (!stat) {
       return sendText(
@@ -455,48 +802,70 @@ const handler = async (m, { conn, command }) => {
         m,
       );
     }
-
-    const items = await fetchItems(stat, category);
-    const hasil = filterItems(items, stat, operator, target);
-
-    const labelQuery =
-      `${stat.label}${operator ? ` ${operator} ${target}` : ""}` +
-      (category ? ` (${category})` : "");
-
-    if (!hasil.length) {
-      return sendText(
-        conn,
-        m.chat,
-        `Tidak ada item yang cocok untuk filter ${labelQuery}.\n` +
-          "Coba turunkan nilai minimumnya atau ganti kategori.",
-        m,
-      );
-    }
-
-    const tampil = hasil.slice(0, MAX_TAMPIL);
-    const text =
-      `Ditemukan *${hasil.length}* item untuk *${labelQuery}*, ` +
-      `diurutkan dari nilai terbesar` +
-      (hasil.length > MAX_TAMPIL ? ` (ditampilkan ${MAX_TAMPIL} teratas)` : "") +
-      ".\nPilih item untuk melihat detailnya:";
-
-    return kirimPilihan(conn, m, {
-      text,
-      judulTombol: "Pilih Item",
-      sections: [
-        {
-          title: labelQuery.slice(0, 60),
-          rows: tampil.map(({ item, effect }) => ({
-            title: String(item.ItemName).slice(0, 60),
-            description: `${effect.teks} • ${item.Category || "-"}`.slice(0, 72),
-            id: `.item ${item.ItemName}`,
-          })),
-        },
-      ],
-    });
+    return jalankanFilter(conn, m, stat, operator, target, category);
   } catch (err) {
     logError("itemfilter", "Gagal menjalankan filter stat item.", { err });
     return sendText(conn, m.chat, userErrorMessage("itemfilter"), m);
+  }
+};
+
+/**
+ * Apakah pesan teks biasa ini untuk sesi nilai? Dipakai handler.js agar
+ * pesan non-command lain tidak diganggu (dan tidak memicu cek ban/mute).
+ */
+handler.onTextWants = (m, body) => {
+  if (!ambilSesi(m)) return false;
+  const teks = String(body || "").trim();
+  return (
+    ["batal", "cancel"].includes(normalize(teks)) ||
+    parseNilaiKetik(teks) !== null ||
+    /^[+-]?\d/.test(teks)
+  );
+};
+
+/** Balasan angka/batal untuk sesi nilai. true = pesan sudah ditangani. */
+handler.onText = async (conn, m, body) => {
+  const sesi = ambilSesi(m);
+  if (!sesi) return false;
+  const teks = String(body || "").trim();
+  try {
+    if (["batal", "cancel"].includes(normalize(teks))) {
+      hapusSesi(m);
+      await sendText(
+        conn,
+        m.chat,
+        "Oke, sesi filter stat dibatalkan. Ketik .itemfilter kalau mau memilih lagi.",
+        m,
+      );
+      return true;
+    }
+    const nilai = parseNilaiKetik(teks);
+    if (nilai === null) {
+      if (/^[+-]?\d/.test(teks)) {
+        await sendText(
+          conn,
+          m.chat,
+          `Nilai "${teks}" tidak terbaca. Ketik angka saja untuk nilai minimum ${sesi.varian.label}, contoh: 20 (boleh 20% atau 20,5), atau ketik batal.`,
+          m,
+        );
+        return true;
+      }
+      return false; // obrolan biasa, sesi tetap menunggu sampai kedaluwarsa
+    }
+    hapusSesi(m);
+    await jalankanFilter(conn, m, sesi.varian, ">=", nilai);
+    return true;
+  } catch (err) {
+    logError("itemfilter:nilai", "Gagal menjalankan filter stat dari ketikan nilai minimum.", { err });
+    await sendText(conn, m.chat, userErrorMessage("itemfilter"), m);
+    return true;
+  }
+};
+
+/** Command lain membatalkan sesi nilai agar angka berikutnya tidak nyasar. */
+handler.onCommandStart = (m, command) => {
+  if (!["itemfilter", "filteritem", "statitem", "filterhelp"].includes(normalize(command))) {
+    hapusSesi(m);
   }
 };
 
@@ -508,4 +877,19 @@ handler.submenu = "Toram";
 export default handler;
 
 // Diekspor untuk pengujian logika tanpa database/WhatsApp.
-export const __test = { STATS, CATEGORY_FLAGS, resolveStat, parseQuery, parseEffects, filterItems, teksBantuan, teksBantuanGrup };
+export const __test = {
+  STATS,
+  CATEGORY_FLAGS,
+  resolveStat,
+  parseQuery,
+  parseEffects,
+  filterItems,
+  teksBantuan,
+  teksBantuanGrup,
+  variantsOf,
+  variantSemua,
+  parseNilaiKetik,
+  sesiNilai,
+  ambilSesi,
+  cache,
+};
