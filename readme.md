@@ -80,8 +80,19 @@
 - **Filter Stat Item Toram** `.itemfilter` (alias `.filteritem`, `.statitem`):
   mencari item berdasarkan stat dari tabel `item_v2`, hasil diurutkan dari
   nilai stat terbesar (30 teratas), ketuk item untuk detailnya (`.item`).
-  - `.itemfilter` — alur tombol: pilih grup stat (Serangan, Damage to
-    Element, Pertahanan, HP/MP & Utilitas, Stat Dasar), lalu statnya;
+  - Semua stat angka dari data item Coryn Club bisa dicari (124 entri
+    stat, 146 pola nama Effects): termasuk Base ATK/DEF/Stability,
+    Potential, Attack Range, elemen senjata, resistance per elemen,
+    Fractional/Physical/Magic Barrier, Reduce Dmg, ATK/MATK UP & DOWN,
+    Guard Break/Recharge, Additional Melee/Magic, Absolute Dodge/Accuracy,
+    Natural Regen, Refine Success, dan stat langka lain. Yang tidak
+    dimasukkan hanya kalimat deskripsi item usable (teleport, tambah
+    slot, learn skill, unlock emotion, dst) dan baris "Upgrade for ...".
+    Baris bersyarat seperti "Shield only: Aggro % +9" tetap terbaca.
+  - `.itemfilter` — alur tombol: pilih grup stat (Serangan, ATK/MATK
+    UP & DOWN, Damage to Element, Pertahanan, Barrier & Reduce,
+    HP/MP & Utilitas, Stat Dasar, Lainnya; daftar stat berpaginasi
+    20 per halaman), lalu statnya;
     stat yang punya versi persen dan flat (mis. ATK % vs ATK flat,
     Critical Rate % vs Critical Rate flat) dipilih dulu lewat tombol,
     terakhir pengguna mengetik sendiri nilai minimumnya (angka saja,
@@ -96,16 +107,17 @@
   - Flag kategori bisa ditambah, mis. `.itemfilter atk% 10 --ohs`
     (--ohs --ths --bow --bwg --hb --staff --md --knuck --katana --dagger
     --arrow --shield --armor --add --ring --usable).
-  Alias stat: atk, matk, watk, cr, cd, pp, mpierce, srd, lrd, unsheathe,
-  anticipate, accuracy, stability, def, mdef, pres, mres, ailment, guard,
-  evasion, dodge, hp, mp, ampr, aspd, cspd, motion, aggro, drop, exp,
-  str, int, vit, agi, dex (tambah `%` untuk versi persen saja, mis. `cr%`;
-  tambah `flat` untuk versi flat saja, mis. `cr flat`).
+  Contoh kata stat: atk, base atk, potential, fire element,
+  fire resistance, fractional barrier, reduce bowling, atk up agi,
+  guard recharge, natural hp regen, tumble unavailable, maxhp, hp
+  (daftar lengkapnya di `.itemfilter help`; tambah `%` untuk versi
+  persen saja, mis. `cr%`; tambah `flat` untuk versi flat saja,
+  mis. `cr flat`).
   - `.itemfilter help` (juga `bantuan`/`cara`, atau alias `.filterhelp`) —
     bantuan cara pakai + daftar lengkap kata stat yang bisa dituliskan per
-    grup (Serangan, Damage to Element, Pertahanan, HP/MP & Utilitas, Stat
-    Dasar) beserta flag kategori; `.itemfilter help serangan` (atau `dte`,
-    `pertahanan`, `utilitas`, `dasar`) untuk satu grup saja.
+    grup beserta flag kategori; `.itemfilter help serangan` (atau
+    `updown`, `dte`, `pertahanan`, `barrier`, `utilitas`, `dasar`,
+    `lainnya`) untuk label, alias, dan contoh satu grup saja.
   Ada fallback teks bila tombol tidak didukung; hasil query di-cache 5 menit.
 - **Cari Xtal Berdasarkan Stat** `.statsxtal` (alias `.statxtal`, `.xtalstat`):
   mencari crysta dari tabel `xtal` berdasarkan stat, hasil diurutkan dari

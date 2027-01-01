@@ -14,6 +14,14 @@
 //   - Query database diambil per halaman (range) agar tidak terpotong
 //     batas bawaan 1000 baris Supabase, lalu disaring persis di bot
 //     (ilike saja tidak cukup: "ATK" ikut mengenai "MATK"/"Base ATK").
+//   - Semua stat angka di data item Coryn Club masuk daftar STATS di
+//     bawah (124 entri, 146 pola nama Effects), termasuk Base ATK/DEF,
+//     Potential, elemen, resistance per elemen, barrier/reduce, ATK/MATK
+//     UP & DOWN, dan stat langka lain. Yang sengaja tidak dimasukkan
+//     hanya kalimat deskripsi item usable (teleport, tambah slot, learn
+//     skill, unlock emotion, reset stat, dst) dan baris "Upgrade for ...".
+//     Baris bersyarat seperti "Shield only: Aggro % +9" tetap terbaca
+//     sebagai stat Aggro %.
 //
 // Pakai:
 //   .itemfilter                 -> tombol grup -> stat -> persen/flat,
@@ -43,7 +51,8 @@ const STATS = [
   { key: "atk%", label: "ATK %", grup: "Serangan", aliases: ["attack%"], patterns: ["ATK %"] },
   { key: "matk", label: "MATK", grup: "Serangan", aliases: ["magic atk", "magic attack"], patterns: ["MATK %", "MATK"] },
   { key: "matk%", label: "MATK %", grup: "Serangan", aliases: [], patterns: ["MATK %"] },
-  { key: "watk", label: "Weapon ATK", grup: "Serangan", aliases: ["weapon atk", "base atk"], patterns: ["Weapon ATK %", "Weapon ATK", "Base ATK"] },
+  { key: "base atk", label: "Base ATK", grup: "Serangan", aliases: ["baseatk"], patterns: ["Base ATK"] },
+  { key: "watk", label: "Weapon ATK", grup: "Serangan", aliases: ["weapon atk"], patterns: ["Weapon ATK %", "Weapon ATK"] },
   { key: "cr", label: "Critical Rate", grup: "Serangan", aliases: ["crt", "critical", "critical rate", "crit rate"], patterns: ["Critical Rate %", "Critical Rate"] },
   { key: "cr%", label: "Critical Rate %", grup: "Serangan", aliases: ["critical rate%"], patterns: ["Critical Rate %"] },
   { key: "cd", label: "Critical Damage", grup: "Serangan", aliases: ["cdmg", "critical damage", "crit damage"], patterns: ["Critical Damage %", "Critical Damage"] },
@@ -55,39 +64,120 @@ const STATS = [
   { key: "unsheathe", label: "Unsheathe Attack %", grup: "Serangan", aliases: ["unsheathe attack"], patterns: ["Unsheathe Attack %", "Unsheathe Attack"] },
   { key: "anticipate", label: "Anticipate %", grup: "Serangan", aliases: [], patterns: ["Anticipate %"] },
   { key: "accuracy", label: "Accuracy", grup: "Serangan", aliases: ["hit"], patterns: ["Accuracy %", "Accuracy"] },
-  { key: "stability", label: "Stability %", grup: "Serangan", aliases: ["stab"], patterns: ["Stability %", "Base Stability %"] },
-  { key: "dte neutral", label: "DTE Neutral %", grup: "Damage to Element", aliases: ["dte netral"], patterns: ["% stronger against Neutral"] },
-  { key: "dte fire", label: "DTE Fire %", grup: "Damage to Element", aliases: ["dte api"], patterns: ["% stronger against Fire"] },
-  { key: "dte water", label: "DTE Water %", grup: "Damage to Element", aliases: ["dte air"], patterns: ["% stronger against Water"] },
-  { key: "dte earth", label: "DTE Earth %", grup: "Damage to Element", aliases: ["dte bumi"], patterns: ["% stronger against Earth"] },
-  { key: "dte wind", label: "DTE Wind %", grup: "Damage to Element", aliases: ["dte angin"], patterns: ["% stronger against Wind"] },
-  { key: "dte light", label: "DTE Light %", grup: "Damage to Element", aliases: ["dte cahaya"], patterns: ["% stronger against Light"] },
-  { key: "dte dark", label: "DTE Dark %", grup: "Damage to Element", aliases: ["dte gelap"], patterns: ["% stronger against Dark"] },
+  { key: "absolute accuracy", label: "Absolute Accuracy %", grup: "Serangan", aliases: ["abs accuracy", "absolute acc"], patterns: ["Absolute Accuracy %"] },
+  { key: "stability", label: "Stability %", grup: "Serangan", aliases: ["stab"], patterns: ["Stability %"] },
+  { key: "base stability", label: "Base Stability %", grup: "Serangan", aliases: ["base stab"], patterns: ["Base Stability %"] },
+  { key: "guard break", label: "Guard Break %", grup: "Serangan", aliases: [], patterns: ["Guard Break %"] },
+  { key: "additional melee", label: "Additional Melee %", grup: "Serangan", aliases: ["add melee"], patterns: ["Additional Melee %"] },
+  { key: "additional magic", label: "Additional Magic %", grup: "Serangan", aliases: ["add magic"], patterns: ["Additional Magic %"] },
+  { key: "attack range", label: "Attack Range (m)", grup: "Serangan", aliases: ["range"], patterns: ["Attack Range (m)"] },
+  { key: "damage to boss", label: "Damage to Boss %", grup: "Serangan", aliases: ["dmg to boss"], patterns: ["Damage to Boss %"] },
+  // --- atk/matk up & down ---
+  { key: "atk up agi", label: "ATK UP (AGI %)", grup: "ATK/MATK UP & DOWN", aliases: [], patterns: ["ATK UP (AGI %)"] },
+  { key: "atk up int", label: "ATK UP (INT %)", grup: "ATK/MATK UP & DOWN", aliases: [], patterns: ["ATK UP (INT %)"] },
+  { key: "atk up vit", label: "ATK UP (VIT %)", grup: "ATK/MATK UP & DOWN", aliases: [], patterns: ["ATK UP (VIT %)"] },
+  { key: "atk up str", label: "ATK UP (STR %)", grup: "ATK/MATK UP & DOWN", aliases: [], patterns: ["ATK UP (STR %)"] },
+  { key: "atk up dex", label: "ATK UP (DEX %)", grup: "ATK/MATK UP & DOWN", aliases: [], patterns: ["ATK UP (DEX %)"] },
+  { key: "atk down agi", label: "ATK DOWN (AGI %)", grup: "ATK/MATK UP & DOWN", aliases: [], patterns: ["ATK DOWN (AGI %)"] },
+  { key: "atk down dex", label: "ATK DOWN (DEX %)", grup: "ATK/MATK UP & DOWN", aliases: [], patterns: ["ATK DOWN (DEX %)"] },
+  { key: "atk down str", label: "ATK DOWN (STR %)", grup: "ATK/MATK UP & DOWN", aliases: [], patterns: ["ATK DOWN (STR %)"] },
+  { key: "atk down vit", label: "ATK DOWN (VIT %)", grup: "ATK/MATK UP & DOWN", aliases: [], patterns: ["ATK DOWN (VIT %)"] },
+  { key: "matk up vit", label: "MATK UP (VIT %)", grup: "ATK/MATK UP & DOWN", aliases: [], patterns: ["MATK UP (VIT %)"] },
+  { key: "matk up str", label: "MATK UP (STR %)", grup: "ATK/MATK UP & DOWN", aliases: [], patterns: ["MATK UP (STR %)"] },
+  { key: "matk up agi", label: "MATK UP (AGI %)", grup: "ATK/MATK UP & DOWN", aliases: [], patterns: ["MATK UP (AGI %)"] },
+  { key: "matk up dex", label: "MATK UP (DEX %)", grup: "ATK/MATK UP & DOWN", aliases: [], patterns: ["MATK UP (DEX %)"] },
+  { key: "matk up int", label: "MATK UP (INT %)", grup: "ATK/MATK UP & DOWN", aliases: [], patterns: ["MATK UP (INT %)"] },
+  { key: "matk down dex", label: "MATK DOWN (DEX %)", grup: "ATK/MATK UP & DOWN", aliases: [], patterns: ["MATK DOWN (DEX %)"] },
+  { key: "matk down vit", label: "MATK DOWN (VIT %)", grup: "ATK/MATK UP & DOWN", aliases: [], patterns: ["MATK DOWN (VIT %)"] },
+  { key: "matk down str", label: "MATK DOWN (STR %)", grup: "ATK/MATK UP & DOWN", aliases: [], patterns: ["MATK DOWN (STR %)"] },
+  // --- damage to element ---
+  { key: "dte neutral", label: "DTE Neutral %", grup: "Damage to Element", aliases: ["dte netral", "stronger against neutral"], patterns: ["% stronger against Neutral"] },
+  { key: "dte fire", label: "DTE Fire %", grup: "Damage to Element", aliases: ["dte api", "stronger against fire"], patterns: ["% stronger against Fire"] },
+  { key: "dte water", label: "DTE Water %", grup: "Damage to Element", aliases: ["dte air", "stronger against water"], patterns: ["% stronger against Water"] },
+  { key: "dte earth", label: "DTE Earth %", grup: "Damage to Element", aliases: ["dte bumi", "stronger against earth"], patterns: ["% stronger against Earth"] },
+  { key: "dte wind", label: "DTE Wind %", grup: "Damage to Element", aliases: ["dte angin", "stronger against wind"], patterns: ["% stronger against Wind"] },
+  { key: "dte light", label: "DTE Light %", grup: "Damage to Element", aliases: ["dte cahaya", "stronger against light"], patterns: ["% stronger against Light"] },
+  { key: "dte dark", label: "DTE Dark %", grup: "Damage to Element", aliases: ["dte gelap", "stronger against dark"], patterns: ["% stronger against Dark"] },
+  { key: "fire element", label: "Fire Element", grup: "Damage to Element", aliases: ["elemen api"], patterns: ["Fire Element"] },
+  { key: "water element", label: "Water Element", grup: "Damage to Element", aliases: ["elemen air"], patterns: ["Water Element"] },
+  { key: "earth element", label: "Earth Element", grup: "Damage to Element", aliases: ["elemen bumi"], patterns: ["Earth Element"] },
+  { key: "wind element", label: "Wind Element", grup: "Damage to Element", aliases: ["elemen angin"], patterns: ["Wind Element"] },
+  { key: "light element", label: "Light Element", grup: "Damage to Element", aliases: ["elemen cahaya"], patterns: ["Light Element"] },
+  { key: "dark element", label: "Dark Element", grup: "Damage to Element", aliases: ["elemen gelap"], patterns: ["Dark Element"] },
+  { key: "mana element", label: "Mana Element", grup: "Damage to Element", aliases: ["elemen mana"], patterns: ["Mana Element"] },
   // --- pertahanan ---
-  { key: "def", label: "DEF", grup: "Pertahanan", aliases: ["base def"], patterns: ["DEF %", "DEF", "Base DEF"] },
+  { key: "def", label: "DEF", grup: "Pertahanan", aliases: [], patterns: ["DEF %", "DEF"] },
+  { key: "base def", label: "Base DEF", grup: "Pertahanan", aliases: ["basedef"], patterns: ["Base DEF"] },
   { key: "mdef", label: "MDEF", grup: "Pertahanan", aliases: [], patterns: ["MDEF %", "MDEF"] },
   { key: "pres", label: "Physical Resistance %", grup: "Pertahanan", aliases: ["physical resistance"], patterns: ["Physical Resistance %"] },
   { key: "mres", label: "Magic Resistance %", grup: "Pertahanan", aliases: ["magic resistance"], patterns: ["Magic Resistance %"] },
   { key: "ailment", label: "Ailment Resistance %", grup: "Pertahanan", aliases: ["ailment resistance"], patterns: ["Ailment Resistance %"] },
   { key: "guard", label: "Guard Power %", grup: "Pertahanan", aliases: ["guard power"], patterns: ["Guard Power %"] },
+  { key: "guard recharge", label: "Guard Recharge %", grup: "Pertahanan", aliases: [], patterns: ["Guard Recharge %"] },
   { key: "evasion", label: "Evasion Recharge %", grup: "Pertahanan", aliases: ["evasion recharge"], patterns: ["Evasion Recharge %"] },
   { key: "dodge", label: "Dodge", grup: "Pertahanan", aliases: ["flee"], patterns: ["Dodge %", "Dodge"] },
-  // --- HP/MP & utilitas ---
-  { key: "hp", label: "MaxHP", grup: "HP/MP & Utilitas", aliases: ["maxhp", "max hp"], patterns: ["MaxHP %", "MaxHP", "HP %", "HP"] },
-  { key: "mp", label: "MaxMP", grup: "HP/MP & Utilitas", aliases: ["maxmp", "max mp"], patterns: ["MaxMP %", "MaxMP", "MP"] },
-  { key: "ampr", label: "Attack MP Recovery", grup: "HP/MP & Utilitas", aliases: ["attack mp recovery", "mp recovery"], patterns: ["Attack MP Recovery"] },
+  { key: "absolute dodge", label: "Absolute Dodge %", grup: "Pertahanan", aliases: ["abs dodge"], patterns: ["Absolute Dodge %"] },
+  { key: "neutral resistance", label: "Neutral Resistance %", grup: "Pertahanan", aliases: [], patterns: ["Neutral Resistance %"] },
+  { key: "fire resistance", label: "Fire Resistance %", grup: "Pertahanan", aliases: [], patterns: ["Fire resistance %"] },
+  { key: "water resistance", label: "Water Resistance %", grup: "Pertahanan", aliases: [], patterns: ["Water resistance %"] },
+  { key: "earth resistance", label: "Earth Resistance %", grup: "Pertahanan", aliases: [], patterns: ["Earth resistance %"] },
+  { key: "wind resistance", label: "Wind Resistance %", grup: "Pertahanan", aliases: [], patterns: ["Wind resistance %"] },
+  { key: "light resistance", label: "Light Resistance %", grup: "Pertahanan", aliases: [], patterns: ["Light resistance %", "Light Resistance"] },
+  { key: "dark resistance", label: "Dark Resistance %", grup: "Pertahanan", aliases: [], patterns: ["Dark resistance %"] },
+  { key: "thrust resistance", label: "Thrust Resistance %", grup: "Pertahanan", aliases: [], patterns: ["Thrust Resistance %"] },
+  { key: "damage from boss", label: "Damage from Boss %", grup: "Pertahanan", aliases: ["dmg from boss"], patterns: ["Damage from Boss %"] },
+  // --- barrier & reduce ---
+  { key: "fractional barrier", label: "Fractional Barrier %", grup: "Barrier & Reduce", aliases: [], patterns: ["Fractional Barrier %"] },
+  { key: "physical barrier", label: "Physical Barrier", grup: "Barrier & Reduce", aliases: [], patterns: ["Physical Barrier"] },
+  { key: "magic barrier", label: "Magic Barrier", grup: "Barrier & Reduce", aliases: [], patterns: ["Magic Barrier"] },
+  { key: "barrier cooldown", label: "Barrier Cooldown %", grup: "Barrier & Reduce", aliases: [], patterns: ["Barrier Cooldown %"] },
+  { key: "reflect", label: "Reflect %", grup: "Barrier & Reduce", aliases: [], patterns: ["Reflect %"] },
+  { key: "recoil", label: "Recoil %", grup: "Barrier & Reduce", aliases: [], patterns: ["Recoil %"] },
+  { key: "reduce bowling", label: "Reduce Dmg (Bowling) %", grup: "Barrier & Reduce", aliases: ["reduce dmg bowling"], patterns: ["Reduce Dmg (Bowling) %"] },
+  { key: "reduce bullet", label: "Reduce Dmg (Bullet) %", grup: "Barrier & Reduce", aliases: ["reduce dmg bullet"], patterns: ["Reduce Dmg (Bullet) %"] },
+  { key: "reduce floor", label: "Reduce Dmg (Floor) %", grup: "Barrier & Reduce", aliases: ["reduce dmg floor"], patterns: ["Reduce Dmg (Floor) %"] },
+  { key: "reduce meteor", label: "Reduce Dmg (Meteor) %", grup: "Barrier & Reduce", aliases: ["reduce dmg meteor"], patterns: ["Reduce Dmg (Meteor) %"] },
+  { key: "reduce foe epicenter", label: "Reduce Dmg (Foe Epicenter) %", grup: "Barrier & Reduce", aliases: ["reduce dmg foe epicenter"], patterns: ["Reduce Dmg (Foe Epicenter) %"] },
+  { key: "reduce player epicenter", label: "Reduce Dmg (Player Epicenter) %", grup: "Barrier & Reduce", aliases: ["reduce dmg player epicenter"], patterns: ["Reduce Dmg (Player Epicenter) %"] },
+  { key: "reduce charge", label: "Reduce Dmg (Charge) %", grup: "Barrier & Reduce", aliases: ["reduce dmg charge"], patterns: ["Reduce Dmg (Charge) %"] },
+  { key: "reduce straight line", label: "Reduce Dmg (Straight Line) %", grup: "Barrier & Reduce", aliases: ["reduce dmg straight line"], patterns: ["Reduce Dmg (Straight Line) %"] },
+  { key: "reduce explosion", label: "Reduce Explosion %", grup: "Barrier & Reduce", aliases: [], patterns: ["Reduce Explosion %"] },
+  { key: "reduce vortex", label: "Reduce Vortex %", grup: "Barrier & Reduce", aliases: [], patterns: ["Reduce Vortex %"] },
+  // --- hp/mp & utilitas ---
+  { key: "hp", label: "HP", grup: "HP/MP & Utilitas", aliases: [], patterns: ["HP %", "HP"] },
+  { key: "maxhp", label: "MaxHP", grup: "HP/MP & Utilitas", aliases: ["max hp"], patterns: ["MaxHP %", "MaxHP"] },
+  { key: "mp", label: "MP", grup: "HP/MP & Utilitas", aliases: [], patterns: ["MP %", "MP"] },
+  { key: "maxmp", label: "MaxMP", grup: "HP/MP & Utilitas", aliases: ["max mp"], patterns: ["MaxMP %", "MaxMP"] },
+  { key: "ampr", label: "Attack MP Recovery", grup: "HP/MP & Utilitas", aliases: ["attack mp recovery", "mp recovery"], patterns: ["Attack MP Recovery %", "Attack MP Recovery"] },
   { key: "aspd", label: "ASPD", grup: "HP/MP & Utilitas", aliases: ["attack speed"], patterns: ["ASPD %", "ASPD"] },
   { key: "cspd", label: "CSPD", grup: "HP/MP & Utilitas", aliases: ["cast speed"], patterns: ["CSPD %", "CSPD"] },
   { key: "motion", label: "Motion Speed %", grup: "HP/MP & Utilitas", aliases: ["motion speed"], patterns: ["Motion Speed %"] },
   { key: "aggro", label: "Aggro %", grup: "HP/MP & Utilitas", aliases: [], patterns: ["Aggro %"] },
   { key: "drop", label: "Drop Rate %", grup: "HP/MP & Utilitas", aliases: ["drop rate"], patterns: ["Drop Rate %"] },
+  { key: "base drop", label: "Base Drop Rate %", grup: "HP/MP & Utilitas", aliases: ["base drop rate"], patterns: ["Base Drop Rate %"] },
   { key: "exp", label: "EXP Gain %", grup: "HP/MP & Utilitas", aliases: ["exp gain"], patterns: ["EXP Gain %"] },
+  { key: "pet exp", label: "Pet EXP %", grup: "HP/MP & Utilitas", aliases: [], patterns: ["Pet EXP %"] },
+  { key: "natural hp regen", label: "Natural HP Regen", grup: "HP/MP & Utilitas", aliases: ["hp regen"], patterns: ["Natural HP Regen %", "Natural HP Regen"] },
+  { key: "natural mp regen", label: "Natural MP Regen", grup: "HP/MP & Utilitas", aliases: ["mp regen"], patterns: ["Natural MP Regen %", "Natural MP Regen"] },
+  { key: "revive time", label: "Revive Time %", grup: "HP/MP & Utilitas", aliases: [], patterns: ["Revive Time %"] },
+  { key: "invincible aid", label: "Invincible Aid (sec)", grup: "HP/MP & Utilitas", aliases: [], patterns: ["Invincible Aid (sec)"] },
+  { key: "item cooldown", label: "Item Cooldown", grup: "HP/MP & Utilitas", aliases: [], patterns: ["Item Cooldown"] },
+  { key: "refine success", label: "Refine Success Rate %", grup: "HP/MP & Utilitas", aliases: ["refine success rate"], patterns: ["Refine Success Rate %", "Refine Success Rate % (flat)"] },
+  { key: "prevents degradation", label: "Prevents Degradation %", grup: "HP/MP & Utilitas", aliases: ["anti degradation", "anti-deg"], patterns: ["Prevents degradation %"] },
+  { key: "gem dust", label: "Gem Dust Drop Amount %", grup: "HP/MP & Utilitas", aliases: ["gem dust drop"], patterns: ["Gem Dust Drop Amount %"] },
   // --- stat dasar ---
   { key: "str", label: "STR", grup: "Stat Dasar", aliases: [], patterns: ["STR %", "STR"] },
   { key: "int", label: "INT", grup: "Stat Dasar", aliases: [], patterns: ["INT %", "INT"] },
   { key: "vit", label: "VIT", grup: "Stat Dasar", aliases: [], patterns: ["VIT %", "VIT"] },
   { key: "agi", label: "AGI", grup: "Stat Dasar", aliases: [], patterns: ["AGI %", "AGI"] },
   { key: "dex", label: "DEX", grup: "Stat Dasar", aliases: [], patterns: ["DEX %", "DEX"] },
+  // --- lainnya ---
+  { key: "potential", label: "Potential", grup: "Lainnya", aliases: ["pot"], patterns: ["Potential"] },
+  { key: "tumble unavailable", label: "Tumble Unavailable", grup: "Lainnya", aliases: ["anti tumble"], patterns: ["Tumble Unavailable"] },
+  { key: "flinch unavailable", label: "Flinch Unavailable", grup: "Lainnya", aliases: ["anti flinch"], patterns: ["Flinch Unavailable"] },
+  { key: "stun unavailable", label: "Stun Unavailable", grup: "Lainnya", aliases: ["anti stun"], patterns: ["Stun Unavailable"] },
+  { key: "prevents ailment", label: "Prevents Ailment Once", grup: "Lainnya", aliases: [], patterns: ["Prevents ailment once. Invalid against immobilization."] },
+  { key: "equipment lost", label: "Equipment Lost When Failed", grup: "Lainnya", aliases: [], patterns: ["Equipment lost when failed"] },
 ];
 
 const CATEGORY_FLAGS = {
@@ -197,7 +287,8 @@ function parseEffectLine(line) {
   const match = teks.match(/^(.*?)[\s:]*([+-]?\d+(?:[.,]\d+)?)\s*%?$/);
   if (match && match[1].trim()) {
     return {
-      nama: normalize(match[1].replace(/:$/, "")),
+      // Buang awalan syarat senjata/armor: "Shield only: Aggro %" -> "aggro %".
+      nama: normalize(match[1].replace(/:$/, "").replace(/^.+?\bonly:\s*/i, "")),
       nilai: Number(match[2].replace(",", ".")),
       teks,
     };
@@ -311,7 +402,17 @@ async function fetchItems(stat, category) {
 
   // Kata kunci ilike memakai potongan nama stat terpanjang agar hasil
   // kasarnya sempit; penyaringan persisnya dilakukan filterItems().
-  const keywords = [...new Set(stat.patterns.map((p) => p.replace(/ %$/, "")))];
+  const keywords = [
+    ...new Set(
+      stat.patterns.map((p) =>
+        p
+          .replace(/^%\s*/, "")
+          .replace(/\s*%$/, "")
+          .split("(")[0]
+          .trim(),
+      ),
+    ),
+  ].filter(Boolean);
   const orFilter = keywords
     .map((k) => `Effects.ilike.%${k.replace(/[%(),]/g, "")}%`)
     .join(",");
@@ -415,10 +516,13 @@ function parseNilaiKetik(text) {
 
 const KATA_GRUP = {
   Serangan: "serangan",
+  "ATK/MATK UP & DOWN": "updown",
   "Damage to Element": "dte",
   Pertahanan: "pertahanan",
+  "Barrier & Reduce": "barrier",
   "HP/MP & Utilitas": "utilitas",
   "Stat Dasar": "dasar",
+  Lainnya: "lainnya",
 };
 
 /** Langkah 1: tombol grup stat. */
@@ -459,39 +563,52 @@ function menuGrup(conn, m) {
   });
 }
 
+const STAT_PER_HALAMAN = 20;
+
 /** Langkah 2: tombol stat dalam satu grup (varian % digabung ke stat dasarnya). */
-function menuStatGrup(conn, m, grup) {
+function menuStatGrup(conn, m, grup, halaman = 1) {
   const stats = STATS.filter((s) => s.grup === grup && !s.key.endsWith("%"));
+  const totalHalaman = Math.max(1, Math.ceil(stats.length / STAT_PER_HALAMAN));
+  const hal = Math.min(Math.max(1, halaman), totalHalaman);
+  const tampil = stats.slice((hal - 1) * STAT_PER_HALAMAN, hal * STAT_PER_HALAMAN);
   const text = [
-    `*Stat grup ${grup}*`,
+    `*Stat grup ${grup}*${totalHalaman > 1 ? ` (halaman ${hal}/${totalHalaman})` : ""}`,
     "Pilih stat di tombol bawah. Stat yang punya versi persen dan flat akan ditanya dulu mau yang mana, lalu kamu ketik nilai minimumnya.",
   ].join("\n");
+  const rows = tampil.map((s) => {
+    const varian = variantsOf(s);
+    return {
+      title: s.label.replace(/ %$/, ""),
+      description:
+        varian.length > 1
+          ? "Ada versi persen dan flat — dipilih berikutnya"
+          : `Versi ${varian[0].jenis} saja — lalu ketik nilai minimum`,
+      id: `.itemfilter pilih ${s.key}`,
+    };
+  });
+  if (hal < totalHalaman) {
+    rows.push({
+      title: "Stat berikutnya →",
+      description: `Halaman ${hal + 1} dari ${totalHalaman} grup ${grup}`,
+      id: `.itemfilter grup ${KATA_GRUP[grup]} ${hal + 1}`,
+    });
+  }
+  if (hal > 1) {
+    rows.push({
+      title: "← Stat sebelumnya",
+      description: `Halaman ${hal - 1} dari ${totalHalaman} grup ${grup}`,
+      id: `.itemfilter grup ${KATA_GRUP[grup]} ${hal - 1}`,
+    });
+  }
+  rows.push({
+    title: "← Kembali ke grup",
+    description: "Pilih grup stat lain",
+    id: ".itemfilter",
+  });
   return kirimPilihan(conn, m, {
     text,
     judulTombol: "Pilih Stat",
-    sections: [
-      {
-        title: grup,
-        rows: [
-          ...stats.map((s) => {
-            const varian = variantsOf(s);
-            return {
-              title: s.label.replace(/ %$/, ""),
-              description:
-                varian.length > 1
-                  ? "Ada versi persen dan flat — dipilih berikutnya"
-                  : `Versi ${varian[0].jenis} saja — lalu ketik nilai minimum`,
-              id: `.itemfilter pilih ${s.key}`,
-            };
-          }),
-          {
-            title: "← Kembali ke grup",
-            description: "Pilih grup stat lain",
-            id: ".itemfilter",
-          },
-        ],
-      },
-    ],
+    sections: [{ title: grup, rows }],
   });
 }
 
@@ -537,7 +654,7 @@ function teksBantuanGrup(grup) {
     "",
     ...stats.map(barisStat),
     "",
-    "Grup lain: .itemfilter help serangan / dte / pertahanan / utilitas / dasar",
+    `Grup lain: .itemfilter help ${Object.values(KATA_GRUP).join(" / ")}`,
     "Bantuan lengkap: .itemfilter help",
   ].join("\n");
 }
@@ -545,23 +662,31 @@ function teksBantuanGrup(grup) {
 const GRUP_BANTUAN = {
   serangan: "Serangan",
   attack: "Serangan",
+  updown: "ATK/MATK UP & DOWN",
+  "up down": "ATK/MATK UP & DOWN",
   dte: "Damage to Element",
   elemen: "Damage to Element",
   pertahanan: "Pertahanan",
   defense: "Pertahanan",
+  barrier: "Barrier & Reduce",
+  reduce: "Barrier & Reduce",
   utilitas: "HP/MP & Utilitas",
   "hp/mp": "HP/MP & Utilitas",
   dasar: "Stat Dasar",
   "stat dasar": "Stat Dasar",
+  lainnya: "Lainnya",
+  lain: "Lainnya",
 };
 
 function teksBantuan() {
   const grups = [...new Set(STATS.map((s) => s.grup))];
+  // Ringkas per grup (kata statnya saja) agar bantuan lengkap tetap
+  // terbaca; label + alias + contoh tiap stat ada di bantuan per grup.
   const daftarStat = grups.flatMap((grup) => [
-    `*${grup}*`,
-    ...STATS.filter((s) => s.grup === grup).map(
-      (s) => `• ${s.key} — ${s.label}${s.aliases.length ? ` (juga: ${s.aliases.join(", ")})` : ""}`,
-    ),
+    `*${grup}* (${STATS.filter((s) => s.grup === grup).length} kata)`,
+    STATS.filter((s) => s.grup === grup)
+      .map((s) => s.key)
+      .join(", "),
     "",
   ]);
   const daftarFlag = Object.entries(CATEGORY_FLAGS)
@@ -598,8 +723,8 @@ function teksBantuan() {
     "*Flag kategori* (tulis di akhir perintah)",
     daftarFlag,
     "",
-    "*Bantuan per grup*",
-    ".itemfilter help serangan • dte • pertahanan • utilitas • dasar",
+    "*Bantuan per grup* (label, alias, dan contoh tiap stat)",
+    `.itemfilter help ${Object.values(KATA_GRUP).join(" • ")}`,
     "Alias command: .filteritem, .statitem, .filterhelp",
   ].join("\n");
 }
@@ -769,9 +894,14 @@ const handler = async (m, { conn, command }) => {
     }
     if (kata === "grup") {
       hapusSesi(m);
-      const grup = GRUP_BANTUAN[normalize(sisa.join(" "))];
+      const bagian = [...sisa];
+      let halaman = 1;
+      if (/^\d+$/.test(bagian[bagian.length - 1] || "")) {
+        halaman = Number(bagian.pop());
+      }
+      const grup = GRUP_BANTUAN[normalize(bagian.join(" "))];
       if (!grup) return menuGrup(conn, m);
-      return menuStatGrup(conn, m, grup);
+      return menuStatGrup(conn, m, grup, halaman);
     }
     if (kata === "pilih") return pilihStat(conn, m, sisa.join(" "));
     if (kata === "batal") {
