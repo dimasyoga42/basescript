@@ -109,16 +109,21 @@
   HTML publiknya (cache 30 menit, timeout 20 detik); bila situs tidak bisa
   diakses, bot mengirim versi teks dari server cadangan.
 - **Info Event Toram** `.event` (alias `.events`, `.infoevent`):
-  pengumuman terbaru (event, maintenance, update) dari situs resmi
-  Toram Online (id.toram.jp), di-scrape dari HTML publiknya tanpa API
-  dan tanpa login. Hasil muncul sebagai tombol/list (ada fallback teks
-  bernomor), ketuk satu pengumuman untuk ringkasan isinya (termasuk
-  periode event) + tombol baca selengkapnya di situs resmi.
-  `.event event` menyaring event saja, `.event maintenance` (alias
-  `.event mt`) maintenance saja, `.event update` update saja,
-  `.event penting` pengumuman penting. Scraping sopan: user-agent
-  jelas, cache 30 menit, timeout 20 detik, berhenti bila kena 429;
-  sumber situs resmi dicantumkan di hasil.
+  tombol/list pilihan event Discord (Tahun Baru, Snowball, Golden
+  Week, June Bride, Rainy Season, Road of Megiston, dan lainnya)
+  dari API Neura (API yang sama dipakai `.code`). Ketuk satu event
+  untuk embed *terbaru* dan *terlama*-nya yang sudah dirapikan
+  (judul, isi, tanggal, gambar embed), tombol "Lihat Semua Embed"
+  untuk daftar semua embed channel itu. Jalan pintas: `.event
+  snowball`, `.event megiston`, atau `.event <nomor>`. Pilihan
+  paling bawah / `.event resmi`: pengumuman terbaru (event,
+  maintenance, update) dari situs resmi Toram Online (id.toram.jp),
+  di-scrape dari HTML publiknya tanpa login; ketuk satu pengumuman
+  untuk ringkasannya + tombol baca di situs resmi. `.event
+  maintenance` (alias `.event mt`), `.event update`, `.event
+  penting` menyaring pengumuman resmi. Ada fallback teks bernomor
+  bila tombol gagal. Sopan: user-agent jelas, cache 30 menit,
+  timeout 20 detik, berhenti bila kena 429.
 - **Filter Stat Item Toram** `.itemfilter` (alias `.filteritem`, `.statitem`):
   mencari item berdasarkan stat dari tabel `item_v2`, hasil diurutkan dari
   nilai stat terbesar (30 teratas), ketuk item untuk detailnya (`.item`).
