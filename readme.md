@@ -107,6 +107,23 @@
     Dasar) beserta flag kategori; `.itemfilter help serangan` (atau `dte`,
     `pertahanan`, `utilitas`, `dasar`) untuk satu grup saja.
   Ada fallback teks bila tombol tidak didukung; hasil query di-cache 5 menit.
+- **Cari Xtal Berdasarkan Stat** `.statsxtal` (alias `.statxtal`, `.xtalstat`):
+  mencari crysta dari tabel `xtal` berdasarkan stat, hasil diurutkan dari
+  nilai stat terbesar (30 teratas), ketuk xtal untuk detailnya (`.xtal`).
+  - `.statsxtal` — stat yang ingin dicari muncul sebagai button
+    (Serangan, Pertahanan, HP/MP & Utilitas, Stat Dasar); ketuk stat,
+    lalu ketuk persen / flat / semua, terakhir ketik sendiri nilai
+    minimumnya (angka saja, mis. `20`; ketik `batal` untuk membatalkan,
+    sesi per chat+pengirim berlaku 5 menit).
+  - `.statsxtal cr 20` — jalan pintas ketik langsung, Critical Rate
+    minimal 20; `.statsxtal cr% 5` persen saja, `.statsxtal cr flat 20`
+    flat saja, operator juga bisa: `.statsxtal cd>=10`.
+  - `.statsxtal help` (juga `bantuan`/`cara`) — bantuan cara pakai +
+    daftar lengkap kata stat yang bisa dituliskan per grup;
+    `.statsxtal help serangan` (atau `pertahanan`, `utilitas`, `dasar`)
+    untuk satu grup saja.
+  Catatan: `mp` artinya MaxMP; Magic Pierce ditulis `mpierce`.
+  Ada fallback teks bila tombol tidak didukung; hasil query di-cache 5 menit.
 
 ## Persyaratan
 
