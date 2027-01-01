@@ -307,24 +307,68 @@ function formatEfek(treeLabel, skill, efek, lvDiBuild) {
 }
 
 // ---------- kirim pilihan tombol + fallback teks ----------
-async function kirimPilihan(conn, m, { text, judulTombol, judulSeksi, rows }) {
+async function kirimPilihan(conn, m, { text, judulTombol, judulSeksi, rows, sections }) {
+  const semuaRows = sections ? sections.flatMap((s) => s.rows) : rows;
   try {
+    const tombol = sections
+      ? {
+          name: "single_select",
+          buttonParamsJson: JSON.stringify({ title: judulTombol, sections }),
+        }
+      : buildSelectButton(judulTombol, judulSeksi, rows);
     return await conn.sendButton(m.chat, {
       text,
       footer: config.OwnerName,
-      buttons: [buildSelectButton(judulTombol, judulSeksi, rows)],
+      buttons: [tombol],
       bottom_sheet: true,
       bottom_name: "Skill Simulator",
     });
   } catch (err) {
     // Fallback bila tombol tidak didukung perangkat/versi WhatsApp pengguna.
-    const daftar = rows
+    // ID tombol memang command berikutnya, jadi tinggal diketik manual.
+    const daftar = semuaRows
       .map((r, i) => `${i + 1}. ${r.title}${r.description ? ` — ${r.description}` : ""}\n   Ketik: ${r.id}`)
       .join("\n");
     return sendText(
       conn,
       m.chat,
       `${text}\n\n(Tombol tidak bisa ditampilkan, pilih dengan mengetik perintahnya ya)\n\n${daftar}`,
+      m,
+    );
+  }
+}
+
+/** Tombol cepat (quick_reply) + tombol tautan (cta_url), fallback teks. */
+async function kirimTombolCepat(conn, m, { text, tombol = [], tautan = null }) {
+  const buttons = tombol.map((t) => ({
+    name: "quick_reply",
+    buttonParamsJson: JSON.stringify({ display_text: t.title, id: t.id }),
+  }));
+  if (tautan) {
+    buttons.push({
+      name: "cta_url",
+      buttonParamsJson: JSON.stringify({
+        display_text: tautan.title,
+        url: tautan.url,
+      }),
+    });
+  }
+  try {
+    return await conn.sendButton(m.chat, {
+      text,
+      footer: config.OwnerName,
+      buttons,
+      bottom_sheet: true,
+      bottom_name: "Skill Simulator",
+    });
+  } catch (err) {
+    const daftar = tombol.map((t) => `• ${t.title} — ketik: ${t.id}`).join("\n");
+    return sendText(
+      conn,
+      m.chat,
+      text +
+        (daftar ? `\n\n(Tombol tidak bisa ditampilkan)\n${daftar}` : "") +
+        (tautan ? `\n${tautan.title}: ${tautan.url}` : ""),
       m,
     );
   }
@@ -400,20 +444,24 @@ const handler = async (m, { conn, text }) => {
     if (sub === "buat" || sub === "tree-list") {
       if (sub === "buat") sesiBuild.set(kunciSesi(m), {});
       const { trees, maxSP } = await ambilStrukturSimulator();
-      const rows = Object.values(trees)
-        .filter((t) => t.skills.length)
-        .map((t) => ({
-          title: t.label.replace(/^Weapon: |^Buff: |^Assist: |^Other: /, ""),
-          description: `${t.skills.length} skill`,
-          id: `.skillsim tree ${t.key}`,
-        }));
+      // Daftar tree panjang: kelompokkan per kategori jadi section list.
+      const sections = [];
+      for (const kategori of ["Weapon", "Buff", "Assist", "Other"]) {
+        const rows = Object.values(trees)
+          .filter((t) => t.skills.length && t.label.startsWith(`${kategori}:`))
+          .map((t) => ({
+            title: t.label.replace(new RegExp(`^${kategori}: `), ""),
+            description: `${t.skills.length} skill`,
+            id: `.skillsim tree ${t.key}`,
+          }));
+        if (rows.length) sections.push({ title: `${kategori} Skills`, rows });
+      }
       return kirimPilihan(conn, m, {
         text:
           `🛠️ *Buat Build Sendiri*\nPilih skill tree dulu, nanti skill-nya dipilih satu-satu.` +
           (maxSP ? `\nMaks SP simulator saat ini: ${maxSP}.` : ""),
         judulTombol: "Pilih Skill Tree",
-        judulSeksi: "Skill Tree Coryn Club",
-        rows,
+        sections,
       });
     }
 
@@ -481,11 +529,9 @@ const handler = async (m, { conn, text }) => {
         if (!rows.length) {
           return sendText(conn, m.chat, formatEfek(tree.label, skill, efek, lvDiBuild), m);
         }
-        return kirimPilihan(conn, m, {
+        return kirimTombolCepat(conn, m, {
           text: formatEfek(tree.label, skill, efek, lvDiBuild),
-          judulTombol: "Lanjut",
-          judulSeksi: "Langkah berikutnya",
-          rows,
+          tombol: rows.map((r) => ({ title: r.title, id: r.id })),
         });
       }
 
@@ -519,29 +565,15 @@ const handler = async (m, { conn, text }) => {
       const rincian = ditambah
         .map((d) => `• ${d.nama} Lv${d.lv}${d.prereq ? " (prasyarat otomatis)" : ""}`)
         .join("\n");
-      return kirimPilihan(conn, m, {
+      return kirimTombolCepat(conn, m, {
         text:
           `✅ Ditambahkan ke build:\n${rincian}\n\n` +
           `Total SP sekarang: *${totalSP}*${maxSP ? ` / ${maxSP}` : ""}\n` +
           "Mau tambah skill lagi atau langsung RUN?",
-        judulTombol: "Lanjut",
-        judulSeksi: "Langkah berikutnya",
-        rows: [
-          {
-            title: "➕ Tambah Skill Lagi",
-            description: "Pilih skill tree berikutnya",
-            id: ".skillsim tree-list",
-          },
-          {
-            title: "▶️ RUN Build Saya",
-            description: "Tampilkan hasil akhir build",
-            id: ".skillsim run-sendiri",
-          },
-          {
-            title: "🗑️ Reset Build",
-            description: "Kosongkan dan mulai dari awal",
-            id: ".skillsim buat",
-          },
+        tombol: [
+          { title: "➕ Tambah Skill", id: ".skillsim tree-list" },
+          { title: "▶️ RUN", id: ".skillsim run-sendiri" },
+          { title: "🗑️ Reset", id: ".skillsim buat" },
         ],
       });
     }
@@ -558,13 +590,16 @@ const handler = async (m, { conn, text }) => {
           m,
         );
       }
-      return sendText(
-        conn,
-        m.chat,
-        "▶️ *HASIL RUN BUILD KAMU*\n\n" +
-          formatRingkasan("Build Sendiri", "", trees, sesi, maxSP, `${BASE}/skill_simulator.php`),
-        m,
-      );
+      return kirimTombolCepat(conn, m, {
+        text:
+          "▶️ *HASIL RUN BUILD KAMU*\n\n" +
+          formatRingkasan("Build Sendiri", "", trees, sesi, maxSP, null),
+        tombol: [
+          { title: "➕ Tambah Skill", id: ".skillsim tree-list" },
+          { title: "🗑️ Reset", id: ".skillsim buat" },
+        ],
+        tautan: { title: "Buka Simulator Coryn", url: `${BASE}/skill_simulator.php` },
+      });
     }
 
     // Ringkasan build publik + tombol skill di dalamnya
@@ -611,13 +646,13 @@ const handler = async (m, { conn, text }) => {
         return sendText(conn, m.chat, "Pakai: .skillsim run <code build Coryn>", m);
       }
       const build = await ambilDetailBuild(code);
-      return sendText(
-        conn,
-        m.chat,
-        "▶️ *HASIL RUN BUILD*\n\n" +
-          formatRingkasan(build.judul, build.deskripsi, build.trees, build.terpilih, build.maxSP, build.url),
-        m,
-      );
+      return kirimTombolCepat(conn, m, {
+        text:
+          "▶️ *HASIL RUN BUILD*\n\n" +
+          formatRingkasan(build.judul, build.deskripsi, build.trees, build.terpilih, build.maxSP, null),
+        tombol: [{ title: "🛠️ Buat Build Sendiri", id: ".skillsim buat" }],
+        tautan: { title: "Buka di Coryn Club", url: build.url },
+      });
     }
 
     // Cari build publik (kata kunci bebas) / terbaru
