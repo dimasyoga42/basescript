@@ -477,7 +477,7 @@ Command yang masih dikomentari di kode tidak dimasukkan.
 | `.dye` | Prakiraan dye senjata sebagai gambar |
 | `.itemfilter` | Cari item berdasarkan stat |
 | `.statsxtal` | Cari crysta berdasarkan stat |
-| `.item` | Detail item |
+| `.item <nama>` | Cari item, hasil banyak pilih lewat tombol list untuk detailnya |
 | `.xtall` / `.xtal` | Detail crysta |
 | `.skill` | Informasi skill |
 | `.bos` / `.boss` | Informasi boss |
