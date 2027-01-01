@@ -69,6 +69,7 @@ tidak didukung di perangkat pengguna.
 | ⬇️ Downloader Universal | `.dl` | Unduh media dari banyak platform |
 | 📱 Jadibot | `.jadibot` | Hubungkan nomor lain sebagai bot via kode pairing |
 | 🏷️ Ganti Nama Bot | `.setnamabot` | Admin/owner mengganti nama bot tanpa restart |
+| 📖 Spam ADV | `.spamadv` | Hitung run Adventure's Diary + biaya skip MQ (lokal, tanpa API) |
 
 ### ⚔️ Skill Simulator — `.skillsim`
 
@@ -137,6 +138,21 @@ Alias: `.events`, `.infoevent`
 - Tombol **Lihat Semua Embed** membuka daftar seluruh embed channel itu.
 - Pengumuman resmi di-scrape dari HTML publik
   [id.toram.jp](https://id.toram.jp) tanpa login.
+
+### 📖 Spam Adventure's Diary — `.spamadv`
+
+```text
+.spamadv help                 Bantuan + tombol contoh
+.spamadv 120 0 315 10         Lv 120 (0%) → 315, reset dari chapter 10
+.spamadv 265 50 325 10        Lv 265 (50%) → cap 325, reset chapter 10
+.spamadv <lv> <exp%> <target> <chapter>
+```
+
+Dihitung **lokal tanpa API**: EXP per level `floor(L⁴/40) + 2L`, satu run
+= 1 Adventurer's Diary + total EXP Main Quest dari chapter awal sampai
+tamat, biaya skip MQ 500.000 spina per episode (chapter 1: 63,5 jt/run,
+chapter 10: 24,5 jt/run). Hasil menampilkan jumlah run/diary, total biaya
+skip, level akhir, dan progres per run.
 
 ### 🎨 Dye Senjata — `.dye`
 
@@ -501,7 +517,7 @@ Command yang masih dikomentari di kode tidak dimasukkan.
 | `.pembolong` | Harga/jasa pembolong |
 | `.regis` / `.regist` | Registlet |
 | `.saran` | Saran |
-| `.spamadv` | Spam adventure |
+| `.spamadv` | Kalkulator spam Adventure's Diary (`.spamadv help`) |
 | `.upbag` | Upgrade bag |
 
 </details>
