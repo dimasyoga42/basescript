@@ -159,6 +159,10 @@ skip, level akhir, dan progres per run.
 ```text
 .dye                      Prakiraan dye bulan berjalan
 .dye 202702               Prakiraan dye Februari 2027
+.dye cari colon           Cari boss, hasil banyak pilih lewat tombol list
+.dye cari A39             Cari berdasarkan kode warna
+.dye cari colon 202702    Cari pada bulan tertentu
+.dye help                 Bantuan
 ```
 
 - Data prakiraan warna dye per boss berasal dari
@@ -490,11 +494,11 @@ Command yang masih dikomentari di kode tidak dimasukkan.
 | `.skillsim` | Skill Simulator Coryn Club |
 | `.combosim` | Combo Simulator Coryn Club |
 | `.event` | Info event Discord dan pengumuman resmi |
-| `.dye` | Prakiraan dye senjata sebagai gambar |
+| `.dye` | Prakiraan dye senjata sebagai gambar, `.dye cari <boss/kode>` untuk pencarian |
 | `.itemfilter` | Cari item berdasarkan stat |
 | `.statsxtal` | Cari crysta berdasarkan stat |
 | `.item <nama>` | Cari item, hasil banyak pilih lewat tombol list untuk detailnya |
-| `.xtall` / `.xtal` | Detail crysta |
+| `.xtall` / `.xtal <nama>` | Cari crysta, hasil banyak pilih lewat tombol list; `.xtal list` daftar per halaman |
 | `.skill` | Informasi skill |
 | `.bos` / `.boss` | Informasi boss |
 | `.bosdef` | Data boss defense |
@@ -515,7 +519,7 @@ Command yang masih dikomentari di kode tidak dimasukkan.
 | `.mq` | Main quest |
 | `.mt` | Maintenance |
 | `.pembolong` | Harga/jasa pembolong |
-| `.regis` / `.regist` | Registlet |
+| `.regis` / `.regist <nama>` | Cari registlet, hasil banyak pilih lewat tombol list; `.regis list` daftar per halaman |
 | `.saran` | Saran |
 | `.spamadv` | Kalkulator spam Adventure's Diary (`.spamadv help`) |
 | `.upbag` | Upgrade bag |

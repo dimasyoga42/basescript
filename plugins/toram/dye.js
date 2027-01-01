@@ -11,6 +11,11 @@
 // karena itu "Sumber: tanaka0.work" ditulis di gambar dan caption.
 
 import { createCanvas } from "@napi-rs/canvas";
+import { sendText } from "../../src/config/message.js";
+import {
+  headerDitemukan,
+  kirimListPencarian,
+} from "../../src/lib/pencarian.js";
 import { logError, logWarn } from "../../src/lib/logger.js";
 
 const URL_TANAKA = "https://tanaka0.work/AIO/en/DyePredictor/ColorWeapon";
@@ -260,8 +265,192 @@ function teksCadangan({ bulan, baris }) {
   return `*DYE SENJATA TORAM — ${labelBulan(bulan)}*\n${isi}\n\nSumber: tanaka0.work`;
 }
 
+const BANTUAN_DYE = [
+  "🎨 *Pencarian Dye Senjata Toram*",
+  "",
+  "• `.dye` — gambar tabel dye bulan berjalan",
+  "• `.dye 202702` — gambar tabel dye Februari 2027",
+  "• `.dye cari <nama boss>` — cari boss, mis. `.dye cari colon`",
+  "• `.dye cari <kode warna>` — cari kode warna, mis. `.dye cari A39`",
+  "• `.dye cari colon 202702` — cari pada bulan tertentu",
+  "• Hasil banyak? Pilih lewat tombol list untuk detailnya.",
+  "",
+  "Sumber: tanaka0.work",
+].join("\n");
+
+const namaBoss = (item) => (item.level ? `${item.nama} (Lv. ${item.level})` : item.nama);
+const labelWarna = (item) => item.kode || item.status || "Unknown";
+
+/** Detail satu boss: gambar tabel kecil + teks, fallback teks saja. */
+async function kirimDetailDye(conn, m, data, item) {
+  const teks = [
+    `🎨 *${namaBoss(item)}*`,
+    `Warna dye ${labelBulan(data.bulan)}: *${labelWarna(item)}*`,
+    "",
+    "Sumber: tanaka0.work",
+  ].join("\n");
+  try {
+    const gambar = renderGambarDye([item], { bulan: data.bulan });
+    return await conn.sendMessage(
+      m.chat,
+      { image: gambar, caption: teks },
+      { quoted: m },
+    );
+  } catch (err) {
+    logWarn("dye:tombol", "Gambar detail dye gagal dikirim, memakai fallback teks.", { err });
+    return sendText(conn, m.chat, teks, m);
+  }
+}
+
+/**
+ * Pencarian dye: cocokkan nama boss, kode warna (A39), atau status
+ * (Hidden/Unknown). Hasil sedikit -> gambar tabel hasil saringan;
+ * hasil banyak -> tombol list pola .item, ketuk = detail boss itu.
+ */
+async function cariDye(conn, m, query, bulan) {
+  let data;
+  try {
+    data = await ambilDye(bulan);
+  } catch (err) {
+    logWarn("dye:ambil", "Gagal mengambil data dye dari Tanaka, mencoba server cadangan", { err });
+    try {
+      data = await ambilDyeCadangan();
+    } catch (errCadangan) {
+      logError("dye:ambil", "Gagal mengambil data dye dari Tanaka dan server cadangan", {
+        err: errCadangan,
+      });
+      return m.reply(
+        "❌ Gagal mengambil data dye. Situs sumber sedang tidak bisa diakses, silakan coba lagi beberapa saat lagi.",
+      );
+    }
+  }
+
+  const kata = query.toLowerCase();
+  const hasil = data.baris
+    .map((item, indeks) => ({ item, indeks }))
+    .filter(
+      ({ item }) =>
+        item.nama.toLowerCase().includes(kata) ||
+        (item.kode || "").toLowerCase() === kata ||
+        (item.status || "").toLowerCase() === kata,
+    );
+
+  if (!hasil.length) {
+    return sendText(
+      conn,
+      m.chat,
+      `🎨 Dye _${query}_ tidak ditemukan pada ${labelBulan(data.bulan)}.\n` +
+        "Coba periksa ejaannya, ketik sebagian nama boss-nya, atau kode warnanya, mis. `.dye cari A39`.",
+      m,
+    );
+  }
+  if (hasil.length === 1) return kirimDetailDye(conn, m, data, hasil[0].item);
+
+  if (hasil.length <= 10) {
+    const teks =
+      `🎨 Ditemukan *${hasil.length}* dye untuk: _${query}_ (${labelBulan(data.bulan)})\n` +
+      "Sumber: tanaka0.work";
+    try {
+      const gambar = renderGambarDye(
+        hasil.map(({ item }) => item),
+        { bulan: data.bulan },
+      );
+      return await conn.sendMessage(m.chat, { image: gambar, caption: teks }, { quoted: m });
+    } catch (err) {
+      logWarn("dye:gambar", "Gambar hasil pencarian dye gagal, memakai fallback teks.", { err });
+      const daftar = hasil
+        .map(({ item }, i) => `${i + 1}. *${namaBoss(item)}* — ${labelWarna(item)}`)
+        .join("\n");
+      return sendText(conn, m.chat, `${teks}\n\n${daftar}`, m);
+    }
+  }
+
+  const tampil = hasil.slice(0, 30);
+  return kirimListPencarian(conn, m, {
+    scope: "dye",
+    teks:
+      headerDitemukan(
+        "🎨",
+        hasil.length > 30 ? "30+" : hasil.length,
+        "dye",
+        query,
+      ) + `
+(${labelBulan(data.bulan)} — Sumber: tanaka0.work)`,
+    judulTombol: "Pilih Boss",
+    judulSeksi: "Pilih boss",
+    items: tampil.map(({ item, indeks }) => ({
+      title: namaBoss(item),
+      description: `Warna: ${labelWarna(item)}`,
+      id: `.dye detail ${data.bulan || bulan || "-"} ${indeks}`,
+    })),
+    perintahFallback: ".dye cari <nama boss>",
+  });
+}
+
 const handler = async (m, { conn, args }) => {
+  const semuaArgumen = (args || []).map((a) => String(a).trim()).filter(Boolean);
   const argumen = String(args?.[0] || "").trim();
+
+  if (/^(help|bantuan|cara|panduan)$/i.test(argumen)) {
+    return sendText(conn, m.chat, BANTUAN_DYE, m);
+  }
+
+  // Detail satu boss dari tombol list: .dye detail <YYYYMM|-> <indeks>
+  if (/^detail$/i.test(argumen)) {
+    const bulanDetail = /^\d{6}$/.test(semuaArgumen[1] || "") ? semuaArgumen[1] : "";
+    const indeks = Number(semuaArgumen[2]);
+    if (!Number.isInteger(indeks) || indeks < 0) {
+      return sendText(conn, m.chat, BANTUAN_DYE, m);
+    }
+    try {
+      const data = await ambilDye(bulanDetail);
+      const item = data.baris[indeks];
+      if (!item) {
+        return sendText(
+          conn,
+          m.chat,
+          "Boss itu tidak ditemukan pada bulan tersebut. Coba cari pakai nama: `.dye cari <nama boss>`.",
+          m,
+        );
+      }
+      return kirimDetailDye(conn, m, data, item);
+    } catch (err) {
+      logError("dye:detail", "Gagal mengambil detail dye", { err });
+      return m.reply(
+        "❌ Gagal mengambil data dye. Situs sumber sedang tidak bisa diakses, silakan coba lagi beberapa saat lagi.",
+      );
+    }
+  }
+
+  // Pencarian: .dye cari <kata> [YYYYMM]
+  if (/^(cari|search)$/i.test(argumen)) {
+    let kata = semuaArgumen.slice(1);
+    let bulanCari = "";
+    const terakhir = kata[kata.length - 1] || "";
+    if (/^\d{6}$/.test(terakhir)) {
+      if (Number(terakhir.slice(4)) < 1 || Number(terakhir.slice(4)) > 12) {
+        return m.reply(
+          "Format bulan tidak valid. Pakai `.dye cari colon` atau `.dye cari colon 202702` untuk Februari 2027.",
+        );
+      }
+      bulanCari = terakhir;
+      kata = kata.slice(0, -1);
+    }
+    const query = kata.join(" ").trim();
+    if (query.length < 2) {
+      return sendText(
+        conn,
+        m.chat,
+        "Nama boss/kode warnanya terlalu pendek. Ketik minimal 2 huruf, mis. `.dye cari colon`.",
+        m,
+      );
+    }
+    if (query.length > 80) {
+      return sendText(conn, m.chat, "Kata pencarian terlalu panjang, maksimal 80 karakter.", m);
+    }
+    return cariDye(conn, m, query, bulanCari);
+  }
+
   let bulan = "";
   if (argumen) {
     if (!/^\d{6}$/.test(argumen) || Number(argumen.slice(4)) < 1 || Number(argumen.slice(4)) > 12) {
