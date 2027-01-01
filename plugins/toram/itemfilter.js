@@ -19,7 +19,8 @@
 //   .itemfilter cr 20           -> Critical Rate minimal 20
 //   .itemfilter cd>=10 --add    -> Critical Damage >= 10, kategori Additional
 //   .itemfilter dte fire 15     -> % stronger against Fire minimal 15
-// Alias command: .filteritem, .statitem
+//   .itemfilter help            -> bantuan cara pakai + daftar kata stat
+// Alias command: .filteritem, .statitem, .filterhelp (langsung bantuan)
 
 import { config } from "../../config.js";
 import { sendText } from "../../src/config/message.js";
@@ -316,14 +317,129 @@ function menuStat(conn, m) {
     "• .itemfilter dte fire 15 — DTE Fire minimal 15",
     "• .itemfilter atk% 10 --ohs — ATK % minimal 10 di 1 Handed Sword",
     "",
+    "Bantuan lengkap + daftar kata stat: .itemfilter help",
     "Flag kategori: --ohs --ths --bow --bwg --hb --staff --md --knuck --katana --dagger --arrow --shield --armor --add --ring --usable",
   ].join("\n");
   return kirimPilihan(conn, m, { text, judulTombol: "Pilih Stat", sections });
 }
 
-const handler = async (m, { conn }) => {
+// ---------- bantuan cara pakai + daftar kata stat ----------
+// Dibangkitkan dari STATS & CATEGORY_FLAGS di atas agar daftarnya selalu
+// sama persis dengan yang benar-benar bisa dituliskan.
+const KATA_BANTUAN = ["help", "bantuan", "cara", "panduan", "tolong"];
+
+function barisStat(stat) {
+  const alias = stat.aliases.length ? ` (juga: ${stat.aliases.join(", ")})` : "";
+  return `• *${stat.key}* — ${stat.label}${alias}\n  contoh: .itemfilter ${stat.key} 10`;
+}
+
+function teksBantuanGrup(grup) {
+  const stats = STATS.filter((s) => s.grup === grup);
+  if (!stats.length) return null;
+  return [
+    `*Kata stat grup ${grup}*`,
+    "Tulis kata tebalnya setelah .itemfilter, boleh ditambah nilai minimum:",
+    "",
+    ...stats.map(barisStat),
+    "",
+    "Grup lain: .itemfilter help serangan / dte / pertahanan / utilitas / dasar",
+    "Bantuan lengkap: .itemfilter help",
+  ].join("\n");
+}
+
+const GRUP_BANTUAN = {
+  serangan: "Serangan",
+  attack: "Serangan",
+  dte: "Damage to Element",
+  elemen: "Damage to Element",
+  pertahanan: "Pertahanan",
+  defense: "Pertahanan",
+  utilitas: "HP/MP & Utilitas",
+  "hp/mp": "HP/MP & Utilitas",
+  dasar: "Stat Dasar",
+  "stat dasar": "Stat Dasar",
+};
+
+function teksBantuan() {
+  const grups = [...new Set(STATS.map((s) => s.grup))];
+  const daftarStat = grups.flatMap((grup) => [
+    `*${grup}*`,
+    ...STATS.filter((s) => s.grup === grup).map(
+      (s) => `• ${s.key} — ${s.label}${s.aliases.length ? ` (juga: ${s.aliases.join(", ")})` : ""}`,
+    ),
+    "",
+  ]);
+  const daftarFlag = Object.entries(CATEGORY_FLAGS)
+    .map(([flag, kategori]) => `${flag} (${kategori})`)
+    .join(", ");
+  return [
+    "*Bantuan Filter Stat Item*",
+    "Mencari item Toram berdasarkan stat, hasil diurutkan dari nilai terbesar (30 teratas), ketuk item untuk detailnya.",
+    "",
+    "*Cara pakai*",
+    "• .itemfilter — menu tombol pilih stat",
+    "• .itemfilter <stat> — semua item dengan stat itu, terbesar dulu",
+    "• .itemfilter <stat> <nilai> — nilai minimum (sama dengan >=)",
+    "• .itemfilter <stat>>=<nilai> — operator juga bisa: >=, >, <=, <, =",
+    "• .itemfilter <stat> <nilai> --<kategori> — batasi kategori item",
+    "",
+    "*Contoh nyata*",
+    "• .itemfilter cr 20 — Critical Rate minimal 20",
+    "• .itemfilter cd>=10 — Critical Damage minimal 10",
+    "• .itemfilter critical rate > 25 — nama panjang juga bisa",
+    "• .itemfilter dte fire 15 — DTE Fire minimal 15",
+    "• .itemfilter atk% 10 --ohs — ATK % minimal 10 di 1 Handed Sword",
+    "• .itemfilter ampr --ring — Attack MP Recovery di Special",
+    "",
+    "*Kata stat yang bisa dituliskan*",
+    ...daftarStat,
+    "Catatan: kata tanpa % (atk, cr, cd, dst) mencari versi flat dan persen; kata dengan % (atk%, cr%, cd%, matk%) hanya versi persennya.",
+    "",
+    "*Flag kategori* (tulis di akhir perintah)",
+    daftarFlag,
+    "",
+    "*Bantuan per grup*",
+    ".itemfilter help serangan • dte • pertahanan • utilitas • dasar",
+    "Alias command: .filteritem, .statitem, .filterhelp",
+  ].join("\n");
+}
+
+function menuBantuan(conn, m, argGrup = "") {
+  const grup = GRUP_BANTUAN[normalize(argGrup)];
+  if (grup) return sendText(conn, m.chat, teksBantuanGrup(grup), m);
+  const grups = [...new Set(STATS.map((s) => s.grup))];
+  const kataGrup = {
+    Serangan: "serangan",
+    "Damage to Element": "dte",
+    Pertahanan: "pertahanan",
+    "HP/MP & Utilitas": "utilitas",
+    "Stat Dasar": "dasar",
+  };
+  return kirimPilihan(conn, m, {
+    text: teksBantuan(),
+    judulTombol: "Bantuan per Grup",
+    sections: [
+      {
+        title: "Lihat kata stat per grup",
+        rows: grups.map((g) => ({
+          title: g,
+          description: `${STATS.filter((s) => s.grup === g).length} kata stat + contoh`,
+          id: `.itemfilter help ${kataGrup[g]}`,
+        })),
+      },
+    ],
+  });
+}
+
+const handler = async (m, { conn, command }) => {
   try {
     const raw = String(m.text || "").replace(/^\S+\s*/, "").trim();
+    // .filterhelp langsung membuka bantuan; .itemfilter help/bantuan/cara juga.
+    if (normalize(command) === "filterhelp") return menuBantuan(conn, m, raw);
+    const [kataPertama, ...sisa] = raw.split(/\s+/);
+    if (KATA_BANTUAN.includes(normalize(kataPertama))) {
+      return menuBantuan(conn, m, sisa.join(" "));
+    }
     if (!raw) return menuStat(conn, m);
 
     const { stat, operator, target, category, query } = parseQuery(raw);
@@ -335,7 +451,7 @@ const handler = async (m, { conn }) => {
           "Contoh stat: atk, matk, cr, cd, hp, mp, ampr, aspd, cspd, pp, mpierce, " +
           "srd, lrd, unsheathe, stability, pres, mres, str, int, vit, agi, dex, " +
           "dte fire, dte dark, dan lainnya.\n" +
-          "Ketik .itemfilter untuk memilih lewat tombol.",
+          "Ketik .itemfilter untuk memilih lewat tombol, atau .itemfilter help untuk daftar kata stat lengkap.",
         m,
       );
     }
@@ -385,11 +501,11 @@ const handler = async (m, { conn }) => {
 };
 
 handler.command = "itemfilter";
-handler.alias = ["filteritem", "statitem"];
+handler.alias = ["filteritem", "statitem", "filterhelp"];
 handler.category = "Menu Toram";
 handler.submenu = "Toram";
 
 export default handler;
 
 // Diekspor untuk pengujian logika tanpa database/WhatsApp.
-export const __test = { STATS, resolveStat, parseQuery, parseEffects, filterItems };
+export const __test = { STATS, CATEGORY_FLAGS, resolveStat, parseQuery, parseEffects, filterItems, teksBantuan, teksBantuanGrup };

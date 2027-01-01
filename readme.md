@@ -93,6 +93,11 @@
   anticipate, accuracy, stability, def, mdef, pres, mres, ailment, guard,
   evasion, dodge, hp, mp, ampr, aspd, cspd, motion, aggro, drop, exp,
   str, int, vit, agi, dex (tambah `%` untuk versi persen saja, mis. `cr%`).
+  - `.itemfilter help` (juga `bantuan`/`cara`, atau alias `.filterhelp`) —
+    bantuan cara pakai + daftar lengkap kata stat yang bisa dituliskan per
+    grup (Serangan, Damage to Element, Pertahanan, HP/MP & Utilitas, Stat
+    Dasar) beserta flag kategori; `.itemfilter help serangan` (atau `dte`,
+    `pertahanan`, `utilitas`, `dasar`) untuk satu grup saja.
   Ada fallback teks bila tombol tidak didukung; hasil query di-cache 5 menit.
 
 ## Persyaratan
