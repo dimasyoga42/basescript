@@ -9,7 +9,7 @@ const THUMBNAIL = "https://server.neurasama.my.id/etc/thumbnail";
 const INFO = `*Informasi Bot*
 Library: Luna-lib(JS)
 Version: 1.2.5
-Website: https://dimasyogaaa.vercel.app
+Website: https://neura-web-sigma.vercel.app
 Owner: Dimas Yoga (085664393331)
 
 _bisa digunakan melalui chat private, gunakan secara bijak jika spam dan kurang beretika akan saya cabut kembali_
