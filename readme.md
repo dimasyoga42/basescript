@@ -50,6 +50,25 @@
   - `.skillsim run <code>` — hasil akhir build publik (semua skill + level).
   Scraping sopan: user-agent jelas, timeout 20 detik, cache singkat di memori,
   hasil dibatasi 10 build per pencarian.
+- **Combo Simulator Coryn Club** `.combosim` (alias `.combo`, `.simcombo`):
+  scraping halaman HTML publik coryn.club (tanpa API publik, tanpa login),
+  tombol/list interaktif WhatsApp + fallback teks:
+  - `.combosim` — menu utama.
+  - `.combosim buat` — buat combo sendiri: pilih skill pembuka → pilih skill
+    berikutnya satu-satu → pilih tag combo (Smite/Save/Consecutive/Swift/
+    Mind's Eye/Tenacity/Invincible/Bloodsucker/Tough/Reflection) → tambah
+    skill lagi (maks 10) atau **RUN** untuk hitungan MP per skill, damage %,
+    total MP/CP/HP mengikuti logika Combo Simulator Coryn (termasuk Magic:
+    Impact = MP skill berikutnya setengah dan penalti sisa MP saving).
+    Modifier setup senjata/buff khusus di web tidak dihitung.
+  - `.combosim <kata kunci>` — cari combo di build publik, mis.
+    `.combosim finale` (Coryn tidak punya daftar combo publik tersendiri;
+    combo ditulis penulis di deskripsi build).
+  - `.combosim publik` — build publik terbaru yang memuat combo.
+  - `.combosim build <code|url>` — detail combo dari deskripsi build publik.
+  - `.combosim run <code>` — ringkasan akhir combo build publik.
+  Scraping sopan: user-agent jelas, timeout 20 detik, cache singkat di memori,
+  hasil dibatasi 10 build per pencarian.
 
 ## Persyaratan
 
