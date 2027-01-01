@@ -40,6 +40,21 @@
   turun bila hasil melewati batas ukuran WhatsApp (bawaan 50 MB, atur lewat
   env `DL_MAX_MB`; batas waktu env `DL_TIMEOUT_MS`). Hanya media publik yang
   bisa diunduh — akun privat/butuh login akan ditolak dengan pesan jelas.
+- **Jadibot (pairing multi-device)** `.jadibot <nomor>` (alias `.pairing`):
+  ambil kode pairing untuk menghubungkan nomor WhatsApp pengguna sebagai
+  bot. Bot mengirim kode pairing + instruksi (WhatsApp → Perangkat
+  tertaut → Tautkan perangkat → Tautkan dengan nomor telepon); hanya bisa
+  dipakai di chat pribadi demi keamanan kode. `.jadibot` tanpa nomor
+  memakai nomor pengirim. Sesi pairing disimpan **terpisah** di folder
+  khusus multi-device `sessions/jadibot/<nomor>/` (bukan `auth_save/`
+  bot utama; folder `sessions/` masuk `.gitignore` agar kredensial tidak
+  ter-commit). Bot jadibot yang terhubung memproses perintah plugin yang
+  sama seperti bot utama, menyambung ulang otomatis bila terputus, dan
+  sesinya dimuat ulang otomatis saat bot restart. Kode pairing
+  kedaluwarsa ±3 menit (env `JADIBOT_PAIR_TIMEOUT_MS`), batas jadibot
+  aktif bawaan 10 (env `JADIBOT_MAX`). Perintah pendukung:
+  `.stopjadibot [nomor]` / `.deljadibot [nomor]` memutus dan menghapus
+  sesi sendiri, `.listjadibot` melihat jadibot yang aktif.
 - **Putar Musik YouTube** `.play <judul lagu>` (alias `.p`): cari lagu di
   YouTube (yt-dlp `ytsearch`, tanpa API key), hasil pencarian muncul
   sebagai tombol/list untuk dipilih (ada fallback teks), ketuk satu lagu
@@ -270,7 +285,8 @@ basescript/
 │   ├── config/       # Konfigurasi tambahan
 │   └── lib/          # Library/helper internal
 ├── db/               # Data lokal JSON (runtime, tidak di-commit)
-└── auth_save/        # Sesi login WhatsApp (runtime, tidak di-commit)
+├── auth_save/        # Sesi login WhatsApp bot utama (runtime, tidak di-commit)
+└── sessions/jadibot/ # Sesi jadibot multi-device per nomor (runtime, tidak di-commit)
 ```
 
 ## Author

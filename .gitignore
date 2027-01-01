@@ -10,6 +10,9 @@ package-lock.json
 # Sesi login WhatsApp
 auth_save/
 
+# Sesi jadibot multi-device (kredensial pairing per nomor, jangan di-commit)
+sessions/
+
 # Data runtime lokal
 db/
 sc.js

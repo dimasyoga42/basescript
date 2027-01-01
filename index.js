@@ -34,8 +34,10 @@ import { isAdmin } from "./plugins/_function/_admin.js";
 import { getDevice } from "@whiskeysockets/baileys";
 import { selesaikanLelang } from "./plugins/_function/_lelang.js";
 import { logError, logInfo, logWarn, maskJid } from "./src/lib/logger.js";
+import { restoreJadibots, setJadibotBinder } from "./src/lib/jadibot.js";
 dotenv.config();
 let pluginsLoaded = false;
+let jadibotRestored = false;
 let reconnectTimer = null;
 const scheduleReconnect = () => {
   if (reconnectTimer) return; // sudah ada jadwal reconnect, jangan dobel
@@ -47,12 +49,112 @@ const scheduleReconnect = () => {
     });
   }, 5000);
 };
+const extractText = (m) => {
+  const msg = m.message;
+  if (!msg) return "";
+
+  // Coba interactiveResponseMessage dulu
+  try {
+    const params = JSON.parse(
+      msg.interactiveResponseMessage?.nativeFlowResponseMessage?.paramsJson ||
+      "{}",
+    );
+    if (params.id) return params.id;
+  } catch (err) {
+    logWarn(
+      "index:ambil-teks",
+      "paramsJson pesan interaktif tidak bisa diparsing sebagai JSON, ID tombol diabaikan dan teks pesan biasa dipakai sebagai gantinya.",
+      { err },
+    );
+  }
+  return (
+    msg.conversation ||
+    msg.extendedTextMessage?.text ||
+    msg.imageMessage?.caption ||
+    msg.videoMessage?.caption ||
+    msg.buttonsResponseMessage?.selectedButtonId ||
+    msg.buttonsResponseMessage?.selectedDisplayText ||
+    msg.listResponseMessage?.singleSelectReply?.selectedRowId ||
+    msg.templateButtonReplyMessage?.selectedId ||
+    ""
+  );
+};
+
+// Penangan pesan/peristiwa yang sama untuk bot utama dan semua jadibot,
+// agar bot jadibot memproses perintah plugin persis seperti bot utama.
+const attachBotHandlers = (sock) => {
+  sock.ev.on("group-participants.update", async (event) => {
+    try {
+      await runEvent(
+        sock,
+        { ...event, type: "group_participants_update" },
+        plugins,
+      );
+    } catch (err) {
+      logError(
+        "index:peserta-grup",
+        "Gagal memproses peristiwa perubahan peserta grup.",
+        { err, context: { chat: maskJid(event?.id), aksi: event?.action } },
+      );
+    }
+  });
+
+  sock.ev.on("messages.upsert", async ({ messages, type }) => {
+    if (type !== "notify") return;
+
+    for (const m of messages) {
+    if (!m?.message) continue;
+
+    try {
+      m.text = extractText(m);
+      m.chat = m.key.remoteJid;
+      m.sender = m.key.participant || m.key.remoteJid;
+      const isAfkCommand = m.text?.trim().toLowerCase().startsWith(".afk");
+      if (!isAfkCommand) {
+        await checkUnAfk(sock, m.chat, m);
+      }
+      await checkMentionAfk(sock, m.chat, m);
+      await jawab(sock, m);
+      // await messageHandler(sock, m.chat, m);
+      await runCommand(sock, m, plugins);
+      //await cronLive(sock);
+      //await cronMt(sock);
+      await cronCode(sock);
+      //await selesaikanLelang(sock, m.chat)
+    } catch (err) {
+      logError(
+        "index:pesan-masuk",
+        "Gagal memproses pesan masuk (di luar penangan perintah, mis. cek AFK/permainan/tugas terjadwal). Pesan berikutnya tetap diproses.",
+        {
+          err,
+          context: {
+            pengirim: maskJid(m.sender),
+            chat: maskJid(m.chat),
+            awalPesan: m.text ? `"${String(m.text).slice(0, 30)}"` : "(tanpa teks)",
+          },
+        },
+      );
+    }
+    }
+  });
+};
+// Jadibot memakai penangan yang sama persis dengan bot utama.
+setJadibotBinder(attachBotHandlers);
+
 const start = async () => {
   // Load semua plugin dulu sebelum bot jalan (sekali saja, reconnect tidak reload)
   if (!pluginsLoaded) {
     await loadPlugins();
     pluginsLoaded = true;
     logInfo("index:mulai", `Total plugin siap dipakai: ${Object.keys(plugins).length} plugin.`);
+  }
+  // Muat ulang sesi jadibot tersimpan (folder multi-device terpisah)
+  // sekali saja; tidak menghalangi koneksi bot utama.
+  if (!jadibotRestored) {
+    jadibotRestored = true;
+    restoreJadibots().catch((err) => {
+      logError("index:jadibot", "Gagal memuat ulang sesi jadibot tersimpan, bot utama tetap jalan.", { err });
+    });
   }
 
   const { state, saveCreds } = await useMultiFileAuthState("./auth_save");
@@ -76,95 +178,7 @@ const start = async () => {
     }
   });
 
-  sock.ev.on("group-participants.update", async (event) => {
-    try {
-      await runEvent(
-        sock,
-        { ...event, type: "group_participants_update" },
-        plugins,
-      );
-    } catch (err) {
-      logError(
-        "index:peserta-grup",
-        "Gagal memproses peristiwa perubahan peserta grup.",
-        { err, context: { chat: maskJid(event?.id), aksi: event?.action } },
-      );
-    }
-  });
-  const extractText = (m) => {
-    const msg = m.message;
-    if (!msg) return "";
-
-    // Coba interactiveResponseMessage dulu
-    try {
-      const params = JSON.parse(
-        msg.interactiveResponseMessage?.nativeFlowResponseMessage?.paramsJson ||
-        "{}",
-      );
-      if (params.id) return params.id;
-    } catch (err) {
-      logWarn(
-        "index:ambil-teks",
-        "paramsJson pesan interaktif tidak bisa diparsing sebagai JSON, ID tombol diabaikan dan teks pesan biasa dipakai sebagai gantinya.",
-        { err },
-      );
-    }
-    return (
-      msg.conversation ||
-      msg.extendedTextMessage?.text ||
-      msg.imageMessage?.caption ||
-      msg.videoMessage?.caption ||
-      msg.buttonsResponseMessage?.selectedButtonId ||
-      msg.buttonsResponseMessage?.selectedDisplayText ||
-      msg.listResponseMessage?.singleSelectReply?.selectedRowId ||
-      msg.templateButtonReplyMessage?.selectedId ||
-      ""
-    );
-  };
-  sock.ev.on("messages.upsert", async ({ messages, type }) => {
-    if (type !== "notify") return;
-
-    for (const m of messages) {
-    if (!m?.message) continue;
-
-    try {
-      m.text = extractText(m);
-      m.chat = m.key.remoteJid;
-      m.sender = m.key.participant || m.key.remoteJid;
-      const isAfkCommand = m.text?.trim().toLowerCase().startsWith(".afk");
-      if (!isAfkCommand) {
-        await checkUnAfk(sock, m.chat, m);
-      }
-      await checkMentionAfk(sock, m.chat, m);
-      await jawab(sock, m);
-      // await messageHandler(sock, m.chat, m);
-      await runCommand(sock, m, plugins);
-      //await cronLive(sock);
-      //await cronMt(sock);
-      await cronCode(sock);
-      //await selesaikanLelang(sock, m.chat)
-      // setInterval(
-      //   () => {
-      //     cronCode(sock);
-      //   },
-      //   10 * 60 * 1000,
-      // );
-    } catch (err) {
-      logError(
-        "index:pesan-masuk",
-        "Gagal memproses pesan masuk (di luar penangan perintah, mis. cek AFK/permainan/tugas terjadwal). Pesan berikutnya tetap diproses.",
-        {
-          err,
-          context: {
-            pengirim: maskJid(m.sender),
-            chat: maskJid(m.chat),
-            awalPesan: m.text ? `"${String(m.text).slice(0, 30)}"` : "(tanpa teks)",
-          },
-        },
-      );
-    }
-    }
-  });
+  attachBotHandlers(sock);
 
   sock.ev.on("connection.update", ({ connection, lastDisconnect, qr }) => {
     try {
