@@ -6,11 +6,21 @@ import { checkVip, cleanExpiredVip } from "./plugins/_function/_vip.js";
 import { getUserData } from "./src/config/func.js";
 import { checkGroupLimit } from "./src/config/limit.js";
 import path from "path"
+import { logError, logInfo, logWarn, maskJid, userErrorMessage } from "./src/lib/logger.js";
+// Nama plugin disimpan sebagai path absolut; tampilkan relatif agar log ringkas.
+function pluginLabel(name) {
+  const rel = path.relative(process.cwd(), name);
+  return rel && !rel.startsWith("..") ? rel : name;
+}
+
 function isMatch(pattern, command) {
   if (!pattern) return false;
   if (typeof pattern === "string") return pattern === command;
   if (Array.isArray(pattern)) return pattern.includes(command);
-  if (pattern instanceof RegExp) return pattern.test(command);
+  if (pattern instanceof RegExp) {
+    pattern.lastIndex = 0; // regex /g atau /y menyimpan posisi, reset agar match konsisten
+    return pattern.test(command);
+  }
   return false;
 }
 
@@ -26,11 +36,17 @@ function extractBody(m) {
     try {
       const parsed = JSON.parse(params);
       interactiveId = parsed.id || "";
-    } catch {
+    } catch (err) {
       interactiveId = "";
+      logWarn(
+        "handler:ambil-isi",
+        "paramsJson pesan interaktif tidak bisa diparsing sebagai JSON, ID tombol diabaikan dan teks pesan biasa dipakai sebagai gantinya.",
+        { err },
+      );
     }
   }
 
+  if (interactiveId) return interactiveId;
   return (
     msg.conversation ||
     msg.extendedTextMessage?.text ||
@@ -41,7 +57,6 @@ function extractBody(m) {
     msg.buttonsResponseMessage?.selectedDisplayText ||
     msg.listResponseMessage?.singleSelectReply?.selectedRowId ||
     msg.templateButtonReplyMessage?.selectedId ||
-    interactiveId ||
     ""
   );
 }
@@ -50,7 +65,7 @@ export async function runCommand(conn, m, plugins) {
   const db = path.resolve("db", "prefix.json");
   const data = getUserData(db);
   const pref = Array.isArray(data) ? data.find((item) => item?.id === m.chat) : null;
-  const prefix = pref?.prefix || config.prefix;
+  const prefix = (typeof pref?.prefix === "string" && pref.prefix) || config.prefix;
   const body = extractBody(m);
 
   if (!body) return;
@@ -60,7 +75,9 @@ export async function runCommand(conn, m, plugins) {
   if (await isBan(conn, m)) return;
 
   const input = body.slice(prefix.length).trim();
-  const [command, ...args] = input.split(/\s+/);
+  if (!input) return; // pesan hanya berisi prefix, bukan command
+  const [rawCommand, ...args] = input.split(/\s+/);
+  const command = rawCommand.toLowerCase();
   const text = args.join(" ");
 
   // // 🔥 command whitelist (tidak butuh VIP)
@@ -94,12 +111,14 @@ export async function runCommand(conn, m, plugins) {
     m.message?.templateButtonReplyMessage;
 
   if (isButtonResponse) {
-    console.log(`[Button] ${m.sender} → ${body}`);
+    logInfo("handler:tombol", `Respons tombol diterima, diteruskan sebagai perintah "${command}".`, {
+      context: { pengirim: maskJid(m.sender), chat: maskJid(m.chat) },
+    });
   }
 
   for (const name in plugins) {
     const plugin = plugins[name];
-    if (!plugin) continue;
+    if (typeof plugin !== "function") continue;
 
     const matched =
       isMatch(plugin.command, command) || isMatch(plugin.alias, command);
@@ -108,21 +127,54 @@ export async function runCommand(conn, m, plugins) {
     try {
       await plugin(m, { conn, args, text, command });
     } catch (err) {
-      console.error(`[runCommand] Error pada plugin "${name}":`, err);
+      logError(
+        "handler:jalankan-perintah",
+        `Plugin "${pluginLabel(name)}" gagal saat menjalankan perintah "${prefix}${command}".`,
+        {
+          err,
+          context: { pengirim: maskJid(m.sender), chat: maskJid(m.chat) },
+        },
+      );
+      // Beri tahu pengguna dengan jelas, tanpa jejak tumpukan/detail internal.
+      try {
+        await conn.sendMessage(m.chat, { text: userErrorMessage(command) }, { quoted: m });
+      } catch (sendErr) {
+        logWarn(
+          "handler:jalankan-perintah",
+          `Pesan pemberitahuan kesalahan untuk perintah "${prefix}${command}" juga gagal terkirim ke pengguna.`,
+          { err: sendErr, context: { chat: maskJid(m.chat) } },
+        );
+      }
     }
     return;
   }
+
+  logInfo(
+    "handler:jalankan-perintah",
+    `Perintah "${prefix}${command}" tidak dikenal (tidak ada plugin yang cocok), pesan diabaikan.`,
+    { context: { pengirim: maskJid(m.sender), chat: maskJid(m.chat) } },
+  );
 }
 
 export async function runEvent(conn, event, plugins) {
   for (const name in plugins) {
     const plugin = plugins[name];
-    if (!plugin) continue;
+    if (typeof plugin !== "function") continue;
     if (plugin.on !== event.type) continue;
     try {
       await plugin(event, { conn });
     } catch (err) {
-      console.error(`Error event plugin "${name}":`, err);
+      logError(
+        "handler:jalankan-peristiwa",
+        `Plugin "${pluginLabel(name)}" gagal menangani peristiwa "${event.type}". Peristiwa untuk plugin lain tetap dilanjutkan.`,
+        {
+          err,
+          context: {
+            chat: maskJid(event.id || event.chat),
+            aksi: event.action,
+          },
+        },
+      );
     }
   }
 }

@@ -1,33 +1,135 @@
-### Neura Sama
-<p  align="center">
-  <img src="https://i.ibb.co.com/kgD1BTQZ/Chat-GPT-Image-31-Mar-2026-22-08-40.png" />
+# Neura Sama
+
+<p align="center">
+  <img src="https://i.ibb.co.com/kgD1BTQZ/Chat-GPT-Image-31-Mar-2026-22-08-40.png" alt="Neura Sama" />
 </p>
-<small align="center">Base on NodeJs</small>
+
+<p align="center">Base script bot WhatsApp berbasis Node.js (ESM) dengan sistem plugin.</p>
 
 ## Peringatan
-- tidak diperbolehkan di jual belikan
-- jangan hilangkan nama author pada menu
 
-## Configurasi
-- untuk menambahkan nomer owner, masuk ke file config.js
-```json
-{
- owner: ["272206605082689@lid", "179573169848377@lid"],
-}
+- Tidak diperbolehkan diperjualbelikan.
+- Jangan hilangkan nama author pada menu.
+
+## Fitur
+
+- Koneksi WhatsApp via Baileys, login dengan scan QR di terminal.
+- Sistem plugin modular: tambah fitur cukup dengan menambah file plugin baru.
+- Kategori plugin yang tersedia:
+  - `admins` — perintah khusus admin
+  - `ai` — fitur berbasis AI (Groq)
+  - `fun` — hiburan dan game
+  - `groups` — pengelolaan grup
+  - `owner` — perintah khusus owner bot
+  - `sosial` — fitur sosial
+  - `tools` — alat bantu (sticker, translate, dll.)
+  - `toram` — fitur seputar Toram Online
+- Database Supabase, data lokal JSON di folder `db/` (AFK, banned, mute, profil, raid, VIP, warn).
+- Prefix perintah bawaan: `.` (diatur di `config.js`).
+
+## Persyaratan
+
+- Node.js versi LTS terbaru (disarankan 20+)
+- npm atau yarn
+- Akun WhatsApp untuk nomor bot
+- Project Supabase (untuk database)
+- API key Groq (untuk fitur AI)
+
+## Instalasi
+
+```bash
+git clone https://github.com/dimasyoga42/basescript.git
+cd basescript
+npm install
 ```
-- untuk set id bot, masuk ke file config.js
- ```json
-{
-  admin: "179573169848377@lid",
-}
-```
-- configurasi env, catatan bot ini menggunakan supabase sebagai databasenya
+
+## Konfigurasi
+
+### 1. File `.env`
+
+Buat file `.env` di root project (jangan pernah commit file ini):
+
 ```env
 NOXER=
-DB_URL= 
-DB_KEY= 
+DB_URL=
+DB_KEY=
 GROQ_API_KEY=
 ```
 
-## author:
+| Variabel       | Keterangan                              |
+| -------------- | --------------------------------------- |
+| `NOXER`        | Token/konfigurasi tambahan bot          |
+| `DB_URL`       | URL project Supabase                    |
+| `DB_KEY`       | API key Supabase                        |
+| `GROQ_API_KEY` | API key Groq untuk fitur AI             |
+
+### 2. File `config.js`
+
+Atur identitas bot, prefix, dan nomor owner di `config.js`:
+
+```js
+export const config = {
+  BotName: "Neura Sama",
+  OwnerName: "dimasyoga",
+  prefix: ".",
+  owner: ["628xxxxxxxxxx@s.whatsapp.net"],
+  // ...
+};
+```
+
+- `owner` — daftar ID WhatsApp owner bot.
+- `admin` — ID WhatsApp bot itu sendiri.
+
+## Menjalankan
+
+```bash
+node index.js
+```
+
+Saat pertama kali jalan, QR code muncul di terminal. Scan dengan WhatsApp
+(Perangkat tertaut → Tautkan perangkat). Sesi login tersimpan di folder
+`auth_save/`, jadi scan berikutnya tidak diperlukan selama sesi masih aktif.
+
+Jika logout permanen, hapus folder `auth_save/` lalu jalankan ulang untuk
+login kembali.
+
+Untuk menjalankan terus-menerus di server, gunakan process manager seperti
+PM2:
+
+```bash
+npm install -g pm2
+pm2 start index.js --name neura-sama
+pm2 logs neura-sama
+```
+
+## Struktur Project
+
+```
+basescript/
+├── index.js          # Entry point: koneksi WhatsApp & event handler
+├── handler.js        # Router perintah dan event ke plugin
+├── config.js         # Konfigurasi bot (nama, prefix, owner, pesan, API)
+├── package.json      # Dependensi (type: module / ESM)
+├── plugins/
+│   ├── index.js      # Loader semua plugin
+│   ├── menu.js       # Menu bot
+│   ├── _function/    # Fungsi pendukung (AFK, admin, cron, lelang, dll.)
+│   ├── admins/       # Plugin admin
+│   ├── ai/           # Plugin AI
+│   ├── fun/          # Plugin hiburan/game
+│   ├── groups/       # Plugin grup
+│   ├── inc/          # Include pendukung plugin
+│   ├── owner/        # Plugin owner
+│   ├── sosial/       # Plugin sosial
+│   ├── tools/        # Plugin alat bantu
+│   └── toram/        # Plugin Toram Online
+├── src/
+│   ├── config/       # Konfigurasi tambahan
+│   └── lib/          # Library/helper internal
+├── db/               # Data lokal JSON (runtime, tidak di-commit)
+└── auth_save/        # Sesi login WhatsApp (runtime, tidak di-commit)
+```
+
+## Author
+
 [![Dimasyoga42](https://github.com/dimasyoga42.png?size=200)](https://github.com/dimasyoga42)

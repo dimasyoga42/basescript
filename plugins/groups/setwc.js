@@ -1,6 +1,5 @@
 import { supa } from "../../src/config/supa.js";
 import { isAdmin } from "../_function/_admin.js";
-//import { supabase } from "../../src/model/supabase.js";
 
 const handler = async (m, { conn }) => {
   try {

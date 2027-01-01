@@ -33,11 +33,27 @@ import { cronCode } from "./plugins/_function/_codes.js";
 import { isAdmin } from "./plugins/_function/_admin.js";
 import { getDevice } from "@whiskeysockets/baileys";
 import { selesaikanLelang } from "./plugins/_function/_lelang.js";
+import { logError, logInfo, logWarn, maskJid } from "./src/lib/logger.js";
 dotenv.config();
+let pluginsLoaded = false;
+let reconnectTimer = null;
+const scheduleReconnect = () => {
+  if (reconnectTimer) return; // sudah ada jadwal reconnect, jangan dobel
+  reconnectTimer = setTimeout(() => {
+    reconnectTimer = null;
+    start().catch((err) => {
+      logError("index:sambung-ulang", "Percobaan menyambung ulang gagal, akan dicoba lagi dalam 5 detik.", { err });
+      scheduleReconnect();
+    });
+  }, 5000);
+};
 const start = async () => {
-  // Load semua plugin dulu sebelum bot jalan
-  await loadPlugins();
-  console.log(`Plugin dimuat: ${Object.keys(plugins).length} plugin`);
+  // Load semua plugin dulu sebelum bot jalan (sekali saja, reconnect tidak reload)
+  if (!pluginsLoaded) {
+    await loadPlugins();
+    pluginsLoaded = true;
+    logInfo("index:mulai", `Total plugin siap dipakai: ${Object.keys(plugins).length} plugin.`);
+  }
 
   const { state, saveCreds } = await useMultiFileAuthState("./auth_save");
   const { version } = await fetchLatestBaileysVersion();
@@ -48,14 +64,32 @@ const start = async () => {
     printQRInTerminal: false,
   });
   haruka.addProperty(sock, property);
-  sock.ev.on("creds.update", saveCreds);
+  sock.ev.on("creds.update", async () => {
+    try {
+      await saveCreds();
+    } catch (err) {
+      logError(
+        "index:simpan-sesi",
+        "Gagal menyimpan kredensial sesi WhatsApp ke folder auth_save. Bot mungkin meminta pindai QR lagi saat dijalankan ulang.",
+        { err },
+      );
+    }
+  });
 
   sock.ev.on("group-participants.update", async (event) => {
-    await runEvent(
-      sock,
-      { ...event, type: "group_participants_update" },
-      plugins,
-    );
+    try {
+      await runEvent(
+        sock,
+        { ...event, type: "group_participants_update" },
+        plugins,
+      );
+    } catch (err) {
+      logError(
+        "index:peserta-grup",
+        "Gagal memproses peristiwa perubahan peserta grup.",
+        { err, context: { chat: maskJid(event?.id), aksi: event?.action } },
+      );
+    }
   });
   const extractText = (m) => {
     const msg = m.message;
@@ -68,7 +102,13 @@ const start = async () => {
         "{}",
       );
       if (params.id) return params.id;
-    } catch { }
+    } catch (err) {
+      logWarn(
+        "index:ambil-teks",
+        "paramsJson pesan interaktif tidak bisa diparsing sebagai JSON, ID tombol diabaikan dan teks pesan biasa dipakai sebagai gantinya.",
+        { err },
+      );
+    }
     return (
       msg.conversation ||
       msg.extendedTextMessage?.text ||
@@ -84,21 +124,10 @@ const start = async () => {
   sock.ev.on("messages.upsert", async ({ messages, type }) => {
     if (type !== "notify") return;
 
-    const m = messages[0];
-    // console.log(m);
-    //console.log(m);
-    if (!m?.message) return;
+    for (const m of messages) {
+    if (!m?.message) continue;
 
     try {
-      const text =
-        m.message.conversation ||
-        m.message.extendedTextMessage?.text ||
-        m.message.imageMessage?.caption ||
-        m.message.videoMessage?.caption ||
-        m.message.buttonsResponseMessage?.selectedButtonId ||
-        m.message.listResponseMessage?.singleSelectReply?.selectedRowId ||
-        "";
-
       m.text = extractText(m);
       m.chat = m.key.remoteJid;
       m.sender = m.key.participant || m.key.remoteJid;
@@ -121,7 +150,19 @@ const start = async () => {
       //   10 * 60 * 1000,
       // );
     } catch (err) {
-      console.error("Error saat memproses pesan:", err);
+      logError(
+        "index:pesan-masuk",
+        "Gagal memproses pesan masuk (di luar penangan perintah, mis. cek AFK/permainan/tugas terjadwal). Pesan berikutnya tetap diproses.",
+        {
+          err,
+          context: {
+            pengirim: maskJid(m.sender),
+            chat: maskJid(m.chat),
+            awalPesan: m.text ? `"${String(m.text).slice(0, 30)}"` : "(tanpa teks)",
+          },
+        },
+      );
+    }
     }
   });
 
@@ -129,32 +170,60 @@ const start = async () => {
     try {
       if (qr) {
         qrcode.generate(qr, { small: true });
-        console.log("Scan QR untuk login WhatsApp");
+        logInfo(
+          "index:koneksi",
+          "QR login ditampilkan di terminal. Pindai dengan WhatsApp (Perangkat tertaut) untuk menghubungkan bot.",
+        );
       }
 
       if (connection === "close") {
         const reason = lastDisconnect?.error?.output?.statusCode;
+        const reasonName =
+          Object.entries(DisconnectReason).find(([, code]) => code === reason)?.[0] ||
+          "tidak diketahui";
         const shouldReconnect = reason !== DisconnectReason.loggedOut;
-        console.log("Koneksi terputus. Reconnect?", shouldReconnect);
 
         if (shouldReconnect) {
-          console.log("Reconnect dalam 5 detik...");
-          setTimeout(start, 5000);
+          logWarn(
+            "index:koneksi",
+            `Koneksi WhatsApp terputus (alasan: ${reasonName}, kode: ${reason ?? "-"}). Menyambung ulang otomatis dalam 5 detik.`,
+            {
+              err: lastDisconnect?.error,
+              hint: "Biasanya pulih sendiri. Bila berulang terus, periksa internet server dan status WhatsApp, lalu jalankan ulang bot.",
+            },
+          );
+          scheduleReconnect();
         } else {
-          console.log(
-            "Logout permanen. Hapus folder auth_save untuk login ulang.",
+          logError(
+            "index:koneksi",
+            `Bot keluar permanen dari WhatsApp (alasan: ${reasonName}, kode: ${reason ?? "-"}), penyambungan ulang dihentikan.`,
+            {
+              err: lastDisconnect?.error,
+              hint: "Hapus folder auth_save, jalankan bot lagi, lalu pindai QR untuk masuk ulang.",
+            },
           );
         }
       }
 
       if (connection === "open") {
-        console.log("Bot WhatsApp berhasil terhubung!");
+        logInfo("index:koneksi", "Bot WhatsApp berhasil terhubung dan siap menerima pesan.");
       }
     } catch (err) {
-      console.error("Error connection.update:", err);
-      setTimeout(start, 5000);
+      logError(
+        "index:koneksi",
+        "Gagal menangani perubahan status koneksi WhatsApp, penyambungan ulang dijadwalkan dalam 5 detik.",
+        { err },
+      );
+      scheduleReconnect();
     }
   });
 };
 
-start();
+start().catch((err) => {
+  logError(
+    "index:mulai",
+    "Bot gagal dimulai (mis. plugin, sesi, atau koneksi awal bermasalah). Mencoba lagi dalam 5 detik.",
+    { err },
+  );
+  scheduleReconnect();
+});

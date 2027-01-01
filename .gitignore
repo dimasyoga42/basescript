@@ -1,5 +1,33 @@
-node_modules
+# Dependensi
+node_modules/
+
+# Environment & rahasia
 .env
-auth_save
-db
+.env.*
+!.env.example
+
+# Sesi login WhatsApp
+auth_save/
+
+# Data runtime lokal
+db/
 sc.js
+
+# Log
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Cache & file sementara
+.cache/
+tmp/
+temp/
+*.tmp
+
+# Editor & OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
